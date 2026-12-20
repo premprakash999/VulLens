@@ -23,17 +23,22 @@ let engineInfo: WasmEngineInfo = {
     'Rust/WASM crate is ready under rust-engine/. Runs via Rust WASM automatically when compiled with `npm run build:wasm` or GitHub Actions CI.',
 };
 
+declare const __VULNLENS_WASM_AVAILABLE__: boolean | undefined;
+
 /**
- * Attempts to dynamically load the compiled Rust WebAssembly bundle from /wasm/vulnlens_wasm.js
- * when built by GitHub Actions (`wasm-pack build --target web --out-dir ../public/wasm`).
- * Falls back cleanly to the native TypeScript engine in Node-only dev sandboxes.
+ * Attempts to dynamically load the compiled Rust WebAssembly bundle from wasm/vulnlens_wasm.js
+ * when built by CI (`wasm-pack build --target web --out-dir ../public/wasm`).
+ * Falls back cleanly with zero 404 network probes when compiled WASM is absent.
  */
 export async function initRustWasmEngine(): Promise<WasmEngineInfo> {
   if (loadedWasm) return engineInfo;
   if (typeof window === 'undefined') return engineInfo;
+  if (typeof __VULNLENS_WASM_AVAILABLE__ !== 'undefined' && !__VULNLENS_WASM_AVAILABLE__) {
+    return engineInfo;
+  }
 
   try {
-    const wasmJsUrl = `${import.meta.env.BASE_URL || '/'}wasm/vulnlens_wasm.js`;
+    const wasmJsUrl = new URL('wasm/vulnlens_wasm.js', document.baseURI).href;
     // Dynamic runtime import bypasses Vite static bundling when /public/wasm is built by CI
     const mod = (await import(/* @vite-ignore */ wasmJsUrl)) as unknown as VulnLensWasmModule;
     if (typeof mod?.default === 'function') {

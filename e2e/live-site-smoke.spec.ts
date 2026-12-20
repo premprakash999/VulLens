@@ -8,8 +8,14 @@ test.describe('Live Deployed Production Smoke Verification', () => {
 
   test('loads live site with zero runtime errors and passes core security workflows', async ({ page }) => {
     const runtimeErrors: string[] = [];
+    const failedAssetUrls: string[] = [];
     page.on('pageerror', (err) => {
       runtimeErrors.push(`pageerror: ${err.message}`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400 && res.url().startsWith(liveSiteUrl)) {
+        failedAssetUrls.push(`HTTP ${res.status()} ${res.url()}`);
+      }
     });
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
@@ -51,6 +57,7 @@ test.describe('Live Deployed Production Smoke Verification', () => {
       await expect(page.getByText(/CVE-2021-44228/i).first()).toBeVisible({ timeout: 15_000 });
     }
 
+    expect(failedAssetUrls, `Broken same-origin assets on ${liveSiteUrl}`).toEqual([]);
     expect(runtimeErrors, `Unexpected runtime errors on ${liveSiteUrl}`).toEqual([]);
   });
 });

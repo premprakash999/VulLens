@@ -5,7 +5,13 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const hasCompiledWasm = fs.existsSync(
+    path.resolve(import.meta.dirname, 'public/wasm/vulnlens_wasm.js')
+  );
   return {
+    define: {
+      __VULNLENS_WASM_AVAILABLE__: JSON.stringify(hasCompiledWasm),
+    },
     plugins: [
       react(),
       tailwindcss(),
