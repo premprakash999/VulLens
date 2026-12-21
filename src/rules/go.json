@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "1.1.0",
+  "ecosystem": "Go",
+  "language": "go",
+  "rules": [
+    {
+      "id": "go-sql-injection",
+      "language": "go",
+      "framework": "Go / database-sql",
+      "title": "SQL Injection via String Concatenation",
+      "cweId": "CWE-89",
+      "owaspId": "A03:2021",
+      "severity": "CRITICAL",
+      "relatedPackages": [
+        "gorm.io/gorm",
+        "github.com/jmoiron/sqlx",
+        "database/sql"
+      ],
+      "relatedCves": [],
+      "summary": "Building SQL with fmt.Sprintf lets attacker input rewrite the query.",
+      "impact": "Data exfiltration or destruction.",
+      "remediationChecklist": [
+        "Use placeholders ($1 / ?) for every value.",
+        "Allowlist dynamic identifiers.",
+        "Run DB user with least privilege."
+      ],
+      "vulnerableCode": "q := fmt.Sprintf(\"SELECT * FROM users WHERE name = '%s'\", name)\nrows, _ := db.Query(q)",
+      "remediatedCode": "rows, err := db.QueryContext(ctx, \"SELECT id, name FROM users WHERE name = $1\", name)\nif err != nil { return err }\ndefer rows.Close()",
+      "securityVerification": {
+        "toolLabel": "go vet / gosec G201,G202",
+        "attackerVector": "Supplies name=' OR 1=1 -- to dump all rows.",
+        "safeVerificationTest": "gosec ./...",
+        "expectedHardenedResult": "gosec reports no G201/G202 findings.",
+        "defensePrinciple": "Parameterize all queries."
+      }
+    },
+    {
+      "id": "go-insecure-tls-skip-verify",
+      "language": "go",
+      "framework": "Go / net-http",
+      "title": "TLS Certificate Verification Disabled",
+      "cweId": "CWE-295",
+      "owaspId": "A02:2021",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "golang.org/x/crypto",
+        "crypto/tls"
+      ],
+      "relatedCves": [],
+      "summary": "InsecureSkipVerify:true accepts any certificate, enabling MITM.",
+      "impact": "Interception of credentials and tokens.",
+      "remediationChecklist": [
+        "Remove InsecureSkipVerify.",
+        "Pin a private CA via RootCAs if needed.",
+        "Set MinVersion to TLS 1.2+."
+      ],
+      "vulnerableCode": "tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}",
+      "remediatedCode": "pool, _ := x509.SystemCertPool()\ntr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}",
+      "securityVerification": {
+        "toolLabel": "gosec",
+        "attackerVector": "On-path attacker presents a forged certificate.",
+        "safeVerificationTest": "gosec -include=G402 ./...",
+        "expectedHardenedResult": "No G402 findings.",
+        "defensePrinciple": "Always verify peer certificates."
+      }
+    },
+    {
+      "id": "go-stdlib-http2-rapid-reset",
+      "language": "go",
+      "framework": "Go / net-http",
+      "title": "HTTP/2 Rapid Reset & Outdated Go Toolchain",
+      "cweId": "CWE-400",
+      "owaspId": "A04:2021",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "golang.org/x/net",
+        "stdlib"
+      ],
+      "relatedCves": [
+        "CVE-2023-44487",
+        "CVE-2023-39325"
+      ],
+      "summary": "Old golang.org/x/net and Go versions allow rapid-reset DoS.",
+      "impact": "Service-wide denial of service.",
+      "remediationChecklist": [
+        "Upgrade Go to a patched release.",
+        "Upgrade golang.org/x/net to >= 0.17.0.",
+        "Set MaxConcurrentStreams and timeouts."
+      ],
+      "vulnerableCode": "// go.mod\ngo 1.20\nrequire golang.org/x/net v0.12.0",
+      "remediatedCode": "// go.mod\ngo 1.22\nrequire golang.org/x/net v0.33.0",
+      "securityVerification": {
+        "toolLabel": "govulncheck",
+        "attackerVector": "Floods HEAD/RST_STREAM frames.",
+        "safeVerificationTest": "govulncheck ./...",
+        "expectedHardenedResult": "No reachable vulnerabilities.",
+        "defensePrinciple": "Keep toolchain and x/ modules current."
+      }
+    }
+  ]
+}

@@ -24,15 +24,15 @@ jobs:
       audit_failed: ${{ steps.summary.outputs.audit_failed }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -56,7 +56,7 @@ jobs:
         id: osv_scan
         continue-on-error: true
         run: |
-          node scripts/vulnlens-ci-scan.mjs --root . --threshold 8.0 --out-workspace vulnlens-ci-workspace.json --out-summary vulnlens-ci-summary.md
+          node --import ./scripts/ts-alias-loader.mjs scripts/vulnlens-cli.mjs --root . --threshold 8.0 --out-workspace vulnlens-ci-workspace.json --out-summary vulnlens-ci-summary.md
           EXIT_CODE=$?
           echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
           exit $EXIT_CODE
@@ -86,7 +86,7 @@ jobs:
 
       - name: Upload Daily Security Report Artifact
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: daily-security-report
           path: |
@@ -98,7 +98,7 @@ jobs:
 
       - name: Open or update security alert issue when new High/Critical CVEs are detected
         if: steps.summary.outputs.audit_failed == 'true'
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
             const fs = require('node:fs');
@@ -158,10 +158,10 @@ jobs:
       issues: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
@@ -180,7 +180,7 @@ jobs:
 
       - name: Upload live smoke failure artifacts
         if: steps.live_smoke.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: daily-live-site-failure-diagnostics
           path: test-results/
@@ -189,7 +189,7 @@ jobs:
 
       - name: Alert via GitHub Issue if live site fails health check
         if: steps.live_smoke.outcome == 'failure'
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
             const title = '[Automated Health Check] Live GitHub Pages Site Verification Failed';

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { hydrateFindingsWithLiveEpss } from '@/src/lib/epss-client';
 import { flushSync } from 'react-dom';
 import {
   buildBundledRadarSnapshot,
@@ -361,13 +362,24 @@ export function useVulnLensWorkspace() {
         );
         if (reqId !== correlationGenRef.current || controller.signal.aborted) return;
 
-        const correlated = correlateWorkspaceFindings({
+        const baseCorrelated = correlateWorkspaceFindings({
           packages: params.pkgs,
           advisoriesByPackageKey: osvResult.advisoriesByPackageKey,
           vitRecords: params.vits,
           artifactRecords: params.arts,
           kevCatalog: params.kev,
         });
+        setFindings(baseCorrelated);
+        // Phase 3: hydrate real FIRST.org EPSS probabilities (provenance-tagged; no-op in Air-Gap).
+        let correlated = baseCorrelated;
+        try {
+          correlated = (
+            await hydrateFindingsWithLiveEpss(baseCorrelated, params.mode, controller.signal)
+          ).findings;
+        } catch {
+          correlated = baseCorrelated;
+        }
+        if (reqId !== correlationGenRef.current || controller.signal.aborted) return;
         setFindings(correlated);
         maybeSendBrowserNotification(correlated, alertCvssThreshold, browserNotificationsEnabled);
 

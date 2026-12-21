@@ -32,41 +32,72 @@ fn clean_version(raw: &str) -> &str {
         .trim()
 }
 
-fn parse_numeric_segments(ver: &str) -> Vec<u64> {
-    clean_version(ver)
-        .split(|c: char| c == '.' || c == '-' || c == '+')
-        .filter_map(|seg| {
-            let digit_end = seg
-                .char_indices()
-                .find(|&(_, c)| !c.is_ascii_digit())
-                .map_or(seg.len(), |(idx, _)| idx);
-            let digits = &seg[..digit_end];
-            if digits.is_empty() {
-                None
-            } else {
-                digits.parse::<u64>().ok()
-            }
-        })
-        .collect()
+/// Normalizes a version string consistently with `src/lib/semver.ts`.
+fn normalize_version(raw: &str) -> String {
+    let trimmed = clean_version(raw);
+    let lower = trimmed.to_ascii_lowercase();
+    for suffix in [".final", ".release", "-release"] {
+        if lower.ends_with(suffix) {
+            return trimmed[..trimmed.len() - suffix.len()].to_string();
+        }
+    }
+    trimmed.to_string()
 }
 
 /// Fast Rust SemVer/ecosystem version comparator: returns -1, 0, or 1.
+/// Matches `src/lib/semver.ts` including pre-release ordering (`2.0.0 > 2.0.0-beta1`).
 #[wasm_bindgen]
 pub fn compare_semver_wasm(a: &str, b: &str) -> i32 {
-    let sa = parse_numeric_segments(a);
-    let sb = parse_numeric_segments(b);
-    let max_len = sa.len().max(sb.len());
+    let na = normalize_version(a);
+    let nb = normalize_version(b);
+    if na == nb {
+        return 0;
+    }
+
+    let (a_main, a_pre) = match na.split_once('-') {
+        Some((m, p)) => (m, Some(p)),
+        None => (na.as_str(), None),
+    };
+    let (b_main, b_pre) = match nb.split_once('-') {
+        Some((m, p)) => (m, Some(p)),
+        None => (nb.as_str(), None),
+    };
+
+    let a_parts: Vec<&str> = a_main.split('.').collect();
+    let b_parts: Vec<&str> = b_main.split('.').collect();
+    let max_len = a_parts.len().max(b_parts.len());
+
     for i in 0..max_len {
-        let va = *sa.get(i).unwrap_or(&0);
-        let vb = *sb.get(i).unwrap_or(&0);
-        if va < vb {
-            return -1;
-        }
-        if va > vb {
-            return 1;
+        let sa = *a_parts.get(i).unwrap_or(&"0");
+        let sb = *b_parts.get(i).unwrap_or(&"0");
+        match (sa.parse::<u64>(), sb.parse::<u64>()) {
+            (Ok(va), Ok(vb)) => {
+                if va < vb {
+                    return -1;
+                }
+                if va > vb {
+                    return 1;
+                }
+            }
+            _ => match sa.cmp(sb) {
+                std::cmp::Ordering::Less => return -1,
+                std::cmp::Ordering::Greater => return 1,
+                std::cmp::Ordering::Equal => {}
+            },
         }
     }
-    0
+
+    // No pre-release > pre-release (e.g. 2.0.0 > 2.0.0-beta1)
+    match (a_pre, b_pre) {
+        (None, Some(_)) => 1,
+        (Some(_), None) => -1,
+        (Some(pa), Some(pb)) => match pa.cmp(pb) {
+            std::cmp::Ordering::Less => -1,
+            std::cmp::Ordering::Greater => 1,
+            std::cmp::Ordering::Equal => 0,
+        },
+        (None, None) => 0,
+    }
 }
 
 /// Zero-copy XML tag text extractor borrowing directly from `block`.
@@ -281,6 +312,11 @@ mod tests {
         assert_eq!(compare_semver_wasm("2.17.1", "2.17.1"), 0);
         assert_eq!(compare_semver_wasm("4.1.100.Final", "4.1.94.Final"), 1);
         assert_eq!(compare_semver_wasm("^1.2.3", "v1.2.3"), 0);
+        // Pre-release ordering must match src/lib/semver.ts
+        assert_eq!(compare_semver_wasm("2.0.0", "2.0.0-beta1"), 1);
+        assert_eq!(compare_semver_wasm("2.0.0-beta1", "2.0.0"), -1);
+        assert_eq!(compare_semver_wasm("2.0.0-alpha", "2.0.0-beta"), -1);
+        assert_eq!(compare_semver_wasm("5.3.20.RELEASE", "5.3.20"), 0);
     }
 
     #[test]

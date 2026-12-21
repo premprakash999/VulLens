@@ -9,4 +9,14 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+const rootEl = document.getElementById('root')!;
+if (window.self !== window.top) {
+  // Clickjacking defense for static hosts (e.g. GitHub Pages) that cannot send frame-ancestors headers.
+  const notice = document.createElement('p');
+  notice.textContent =
+    'VulnLens cannot run inside an embedded frame. Open the application directly in a top-level browser tab.';
+  notice.className = 'p-6 text-sm text-foreground';
+  rootEl.replaceChildren(notice);
+} else {
+  createRoot(rootEl).render(<App />);
+}

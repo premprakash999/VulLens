@@ -181,6 +181,9 @@ export function detectSourceFileType(filename: string, content: string): SourceF
   if (lower.endsWith('pnpm-lock.yaml') || lower.endsWith('pnpm-lock.yml')) {
     return 'pnpm-lock.yaml';
   }
+  if (lower.endsWith('yarn.lock')) {
+    return 'yarn.lock';
+  }
   if (lower.endsWith('bun.lock')) {
     return 'bun.lock';
   }
@@ -193,8 +196,37 @@ export function detectSourceFileType(filename: string, content: string): SourceF
   if (lower.endsWith('cargo.lock')) {
     return 'Cargo.lock';
   }
+  if (lower.endsWith('cargo.toml')) {
+    return 'Cargo.toml';
+  }
   if (lower.endsWith('poetry.lock')) {
     return 'poetry.lock';
+  }
+  if (lower.endsWith('uv.lock')) {
+    return 'uv.lock';
+  }
+  if (lower.endsWith('pyproject.toml')) {
+    return 'pyproject.toml';
+  }
+  if (lower.endsWith('composer.lock')) {
+    return 'composer.lock';
+  }
+  if (lower.endsWith('gemfile.lock')) {
+    return 'Gemfile.lock';
+  }
+  if (
+    (lower.includes('.github/workflows/') || lower.includes('workflows/')) &&
+    (lower.endsWith('.yml') || lower.endsWith('.yaml'))
+  ) {
+    return 'github-actions';
+  }
+  if (
+    (lower.endsWith('.yml') || lower.endsWith('.yaml')) &&
+    /^on:/m.test(content) &&
+    /^jobs:/m.test(content) &&
+    /\buses:\s*\S+@/.test(content)
+  ) {
+    return 'github-actions';
   }
   if (lower.includes('requirements') && lower.endsWith('.txt')) {
     return 'requirements.txt';
@@ -2505,5 +2537,423 @@ export function parseTerraformHcl(
 
   return packages;
 }
+
+// 27. Yarn lockfile (yarn.lock v1 Classic & Yarn Berry v2+)
+export function parseYarnLock(content: string, filename = 'yarn.lock'): ParsedPackage[] {
+  const packages: ParsedPackage[] = [];
+  const seen = new Set<string>();
+  const lines = content.split(/\r?\n/);
+
+  let currentName = '';
+  let currentLine = 1;
+  let idx = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+
+    // Header entry starts at column 0 and ends with ':'
+    if (!rawLine.startsWith(' ') && !rawLine.startsWith('\t') && trimmed.endsWith(':')) {
+      const firstSpec = trimmed
+        .slice(0, -1)
+        .split(',')[0]
+        .trim()
+        .replace(/^["']|["']$/g, '');
+      // Strip Yarn Berry protocol prefix like "@scope/pkg@npm:^1.0.0" or "lodash@npm:^4.17.21"
+      const atIdx = firstSpec.startsWith('@')
+        ? firstSpec.indexOf('@', 1)
+        : firstSpec.indexOf('@');
+      currentName = atIdx > 0 ? firstSpec.slice(0, atIdx).trim() : '';
+      currentLine = i + 1;
+      continue;
+    }
+
+    if (currentName) {
+      const verMatch = trimmed.match(/^version(?:\s*:\s*|\s+)["']?([^"'\s]+)["']?$/);
+      if (verMatch) {
+        const version = cleanSemver(verMatch[1]);
+        const key = `${currentName.toLowerCase()}::${version}`;
+        if (version && !seen.has(key)) {
+          seen.add(key);
+          packages.push({
+            id: `yarn-${idx++}-${currentName}-${version}`,
+            ecosystem: 'npm',
+            name: currentName,
+            version,
+            scope: 'runtime',
+            sourceFile: filename,
+            sourceType: 'yarn.lock',
+            lineNumber: currentLine,
+          });
+        }
+        currentName = '';
+      }
+    }
+  }
+
+  return packages;
+}
+
+// 28. uv.lock (Python Astral uv TOML lockfile)
+export function parseUvLock(content: string, filename = 'uv.lock'): ParsedPackage[] {
+  const packages: ParsedPackage[] = [];
+  const seen = new Set<string>();
+  const blocks = content.split(/^\[\[package\]\]\s*$/m);
+
+  let idx = 0;
+  for (let i = 1; i < blocks.length; i++) {
+    const block = blocks[i];
+    const nameMatch = block.match(/^\s*name\s*=\s*"([^"]+)"/m);
+    const verMatch = block.match(/^\s*version\s*=\s*"([^"]+)"/m);
+    if (!nameMatch || !verMatch) continue;
+    const name = nameMatch[1].trim();
+    const version = cleanSemver(verMatch[1]);
+    if (!name || !version) continue;
+    const key = `${name.toLowerCase()}::${version}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    packages.push({
+      id: `uv-${idx++}-${name}-${version}`,
+      ecosystem: 'PyPI',
+      name,
+      version,
+      scope: 'runtime',
+      sourceFile: filename,
+      sourceType: 'uv.lock',
+    });
+  }
+
+  return packages;
+}
+
+// 29. pyproject.toml (PEP 621 [project] dependencies & [tool.poetry.dependencies])
+export function parsePyprojectToml(content: string, filename = 'pyproject.toml'): ParsedPackage[] {
+  const packages: ParsedPackage[] = [];
+  const seen = new Set<string>();
+  const lines = content.split(/\r?\n/);
+
+  let section = '';
+  let inDepsArray = false;
+  let arrayScope: 'runtime' | 'dev' = 'runtime';
+  let idx = 0;
+
+  const pushPkg = (name: string, rawVer: string, scope: 'runtime' | 'dev', lineNumber: number) => {
+    const cleanName = name.trim();
+    if (!cleanName || cleanName.toLowerCase() === 'python') return;
+    const version = cleanSemver(rawVer.split(',')[0] || '');
+    if (!version || version === '*') return;
+    const key = `${cleanName.toLowerCase()}::${version}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    packages.push({
+      id: `pyproj-${idx++}-${cleanName}-${version}`,
+      ecosystem: 'PyPI',
+      name: cleanName,
+      version,
+      rawVersion: rawVer.trim(),
+      scope,
+      sourceFile: filename,
+      sourceType: 'pyproject.toml',
+      lineNumber,
+    });
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/#.*$/, '').trim();
+    if (!line) continue;
+
+    const secMatch = line.match(/^\[([^\]]+)\]$/);
+    if (secMatch) {
+      section = secMatch[1].trim().toLowerCase();
+      inDepsArray = false;
+      continue;
+    }
+
+    if (inDepsArray) {
+      for (const m of line.matchAll(/["']([A-Za-z0-9_.-]+)(?:\[[^\]]*\])?\s*(?:==|>=|<=|~=|!=|>|<)\s*([^"';,\s]+)["']/g)) {
+        pushPkg(m[1], m[2], arrayScope, i + 1);
+      }
+      if (line.includes(']')) {
+        inDepsArray = false;
+      }
+      continue;
+    }
+
+    if (
+      section === 'project' ||
+      section.startsWith('project.optional-dependencies') ||
+      section === 'dependency-groups'
+    ) {
+      if (/^(?:dependencies|dev|test|lint)\s*=\s*\[/i.test(line)) {
+        arrayScope =
+          section === 'project' && line.toLowerCase().startsWith('dependencies') ? 'runtime' : 'dev';
+        for (const m of line.matchAll(/["']([A-Za-z0-9_.-]+)(?:\[[^\]]*\])?\s*(?:==|>=|<=|~=|!=|>|<)\s*([^"';,\s]+)["']/g)) {
+          pushPkg(m[1], m[2], arrayScope, i + 1);
+        }
+        if (!line.includes(']')) {
+          inDepsArray = true;
+        }
+        continue;
+      }
+    }
+
+    if (
+      section === 'tool.poetry.dependencies' ||
+      section === 'tool.poetry.dev-dependencies' ||
+      section.startsWith('tool.poetry.group.')
+    ) {
+      const scope: 'runtime' | 'dev' =
+        section === 'tool.poetry.dependencies' ? 'runtime' : 'dev';
+      const simpleMatch = line.match(/^([A-Za-z0-9_.-]+)\s*=\s*["']([^"']+)["']/);
+      if (simpleMatch) {
+        pushPkg(simpleMatch[1], simpleMatch[2], scope, i + 1);
+        continue;
+      }
+      const tblMatch = line.match(/^([A-Za-z0-9_.-]+)\s*=\s*\{[^}]*version\s*=\s*["']([^"']+)["']/);
+      if (tblMatch) {
+        pushPkg(tblMatch[1], tblMatch[2], scope, i + 1);
+      }
+    }
+  }
+
+  return packages;
+}
+
+// 30. Rust Cargo.toml parser ([dependencies] & [dev-dependencies])
+export function parseCargoToml(content: string, filename = 'Cargo.toml'): ParsedPackage[] {
+  const packages: ParsedPackage[] = [];
+  const seen = new Set<string>();
+  const lines = content.split(/\r?\n/);
+
+  let section = '';
+  let idx = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/#.*$/, '').trim();
+    if (!line) continue;
+
+    const secMatch = line.match(/^\[([^\]]+)\]$/);
+    if (secMatch) {
+      section = secMatch[1].trim().toLowerCase();
+      continue;
+    }
+
+    const isRuntime = section === 'dependencies' || section === 'workspace.dependencies';
+    const isDev = section === 'dev-dependencies' || section === 'build-dependencies';
+    if (!isRuntime && !isDev) continue;
+
+    const simple = line.match(/^([A-Za-z0-9_-]+)\s*=\s*["']([^"']+)["']/);
+    const table = line.match(/^([A-Za-z0-9_-]+)\s*=\s*\{[^}]*version\s*=\s*["']([^"']+)["']/);
+    const match = simple || table;
+    if (!match) continue;
+
+    const name = match[1].trim();
+    const rawVersion = match[2].trim();
+    const version = cleanSemver(rawVersion);
+    if (!name || !version) continue;
+    const key = `${name.toLowerCase()}::${version}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    packages.push({
+      id: `cargotoml-${idx++}-${name}-${version}`,
+      ecosystem: 'crates.io',
+      name,
+      version,
+      rawVersion,
+      scope: isDev ? 'dev' : 'runtime',
+      sourceFile: filename,
+      sourceType: 'Cargo.toml',
+      lineNumber: i + 1,
+    });
+  }
+
+  return packages;
+}
+
+// 31. PHP composer.lock parser (Packagist)
+export function parseComposerLock(content: string, filename = 'composer.lock'): ParsedPackage[] {
+  const parsed = safeJsonParse<Record<string, unknown>>(content);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
+
+  const packages: ParsedPackage[] = [];
+  const seen = new Set<string>();
+  let idx = 0;
+
+  const extractList = (list: unknown, scope: 'runtime' | 'dev') => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+      const rawVer = typeof rec.version === 'string' ? rec.version.trim() : '';
+      const version = cleanSemver(rawVer);
+      if (!name || !version) continue;
+      const key = `${name.toLowerCase()}::${version}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      packages.push({
+        id: `composer-${idx++}-${name}-${version}`,
+        ecosystem: 'Packagist',
+        name,
+        version,
+        rawVersion: rawVer,
+        scope,
+        sourceFile: filename,
+        sourceType: 'composer.lock',
+      });
+    }
+  };
+
+  extractList(parsed.packages, 'runtime');
+  extractList(parsed['packages-dev'], 'dev');
+  return packages;
+}
+
+// 32. Ruby Gemfile.lock parser (RubyGems)
+export function parseGemfileLock(content: string, filename = 'Gemfile.lock'): ParsedPackage[] {
+  const packages: ParsedPackage[] = [];
+  const seen = new Set<string>();
+  const lines = content.split(/\r?\n/);
+
+  let inSpecs = false;
+  let idx = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+    if (/^[A-Z][A-Z\s]+$/.test(trimmed)) {
+      inSpecs = false;
+      continue;
+    }
+    if (trimmed === 'specs:') {
+      inSpecs = true;
+      continue;
+    }
+    if (!inSpecs) continue;
+
+    // Exact 4-space indentation indicates a resolved gem spec: "    rack (2.2.8)"
+    const specMatch = raw.match(/^ {4}([A-Za-z0-9_.-]+)\s+\(([^)\s,]+)\)/);
+    if (!specMatch) continue;
+    const name = specMatch[1].trim();
+    const version = cleanSemver(specMatch[2]);
+    if (!name || !version) continue;
+    const key = `${name.toLowerCase()}::${version}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    packages.push({
+      id: `gem-${idx++}-${name}-${version}`,
+      ecosystem: 'RubyGems',
+      name,
+      version,
+      scope: 'runtime',
+      sourceFile: filename,
+      sourceType: 'Gemfile.lock',
+      lineNumber: i + 1,
+    });
+  }
+
+  return packages;
+}
+
+// 33. GitHub Actions Workflow Supply-Chain Parser (.github/workflows/*.yml)
+export function parseGitHubActionsWorkflow(
+  content: string,
+  filename = '.github/workflows/ci.yml'
+): { packages: ParsedPackage[]; artifacts: ArtifactScanRecord[] } {
+  const packages: ParsedPackage[] = [];
+  const artifacts: ArtifactScanRecord[] = [];
+  const seen = new Set<string>();
+  const lines = content.split(/\r?\n/);
+
+  let idx = 0;
+  let hasWriteAll = false;
+  let hasPrTarget = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const trimmed = raw.replace(/#.*$/, '').trim();
+    if (!trimmed) continue;
+
+    if (/^permissions\s*:\s*write-all\b/i.test(trimmed)) {
+      hasWriteAll = true;
+    }
+    if (/\bpull_request_target\b/.test(trimmed)) {
+      hasPrTarget = true;
+    }
+
+    const usesMatch = trimmed.match(/^-?\s*uses\s*:\s*["']?([A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+)@([^"'\s#]+)["']?/);
+    if (!usesMatch) continue;
+
+    const actionName = usesMatch[1].trim();
+    const ref = usesMatch[2].trim();
+    const key = `${actionName.toLowerCase()}@${ref}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    packages.push({
+      id: `gha-${idx++}-${actionName}-${ref}`,
+      ecosystem: 'GitHub Actions',
+      name: actionName,
+      version: ref,
+      rawVersion: ref,
+      scope: 'runtime',
+      sourceFile: filename,
+      sourceType: 'github-actions',
+      lineNumber: i + 1,
+    });
+
+    const isCommitSha = /^[0-9a-f]{40}$/i.test(ref);
+    if (!isCommitSha) {
+      const isMutableBranch = /^(main|master|latest|head|dev)$/i.test(ref);
+      artifacts.push({
+        id: `gha-unpinned-${idx}-${actionName}`,
+        scanner: 'Scanner JSON',
+        artifactName: filename,
+        packageName: actionName,
+        ecosystem: 'GitHub Actions',
+        detectedVersion: ref,
+        cveId: isMutableBranch ? 'GHA-UNPINNED-BRANCH' : 'GHA-UNPINNED-TAG',
+        fixedVersion: '<40-char-commit-sha>',
+        severity: isMutableBranch ? 'HIGH' : 'MEDIUM',
+        sourceFile: filename,
+      });
+    }
+  }
+
+  if (hasWriteAll) {
+    artifacts.push({
+      id: `gha-write-all-${filename}`,
+      scanner: 'Scanner JSON',
+      artifactName: filename,
+      packageName: 'github-workflow-permissions',
+      ecosystem: 'GitHub Actions',
+      detectedVersion: 'write-all',
+      cveId: 'GHA-EXCESSIVE-PERMISSIONS',
+      fixedVersion: 'contents: read',
+      severity: 'HIGH',
+      sourceFile: filename,
+    });
+  }
+
+  if (hasPrTarget) {
+    artifacts.push({
+      id: `gha-pr-target-${filename}`,
+      scanner: 'Scanner JSON',
+      artifactName: filename,
+      packageName: 'pull_request_target',
+      ecosystem: 'GitHub Actions',
+      detectedVersion: 'pull_request_target',
+      cveId: 'GHA-PR-TARGET-INJECTION',
+      fixedVersion: 'pull_request (least privilege)',
+      severity: 'HIGH',
+      sourceFile: filename,
+    });
+  }
+
+  return { packages, artifacts };
+}
+
 
 

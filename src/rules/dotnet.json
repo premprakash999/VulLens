@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "1.1.0",
+  "ecosystem": "NuGet",
+  "language": "dotnet",
+  "rules": [
+    {
+      "id": "dotnet-sql-injection-ef",
+      "language": "dotnet",
+      "framework": ".NET / EF Core",
+      "title": "SQL Injection via FromSqlRaw Interpolation",
+      "cweId": "CWE-89",
+      "owaspId": "A03:2021",
+      "severity": "CRITICAL",
+      "relatedPackages": [
+        "Microsoft.EntityFrameworkCore",
+        "System.Data.SqlClient"
+      ],
+      "relatedCves": [],
+      "summary": "FromSqlRaw with concatenated strings is injectable.",
+      "impact": "Database compromise.",
+      "remediationChecklist": [
+        "Use FromSqlInterpolated or parameters.",
+        "Prefer LINQ."
+      ],
+      "vulnerableCode": "ctx.Users.FromSqlRaw(\"SELECT * FROM Users WHERE Name = '\" + name + \"'\")",
+      "remediatedCode": "ctx.Users.FromSqlInterpolated($\"SELECT * FROM Users WHERE Name = {name}\")",
+      "securityVerification": {
+        "toolLabel": "Roslyn analyzers (CA2100)",
+        "attackerVector": "name = ' OR 1=1 --.",
+        "safeVerificationTest": "dotnet build -warnaserror",
+        "expectedHardenedResult": "CA2100 clean.",
+        "defensePrinciple": "Parameterize."
+      }
+    },
+    {
+      "id": "dotnet-insecure-deserialization",
+      "language": "dotnet",
+      "framework": ".NET / Serialization",
+      "title": "Insecure BinaryFormatter / Newtonsoft TypeNameHandling",
+      "cweId": "CWE-502",
+      "owaspId": "A08:2021",
+      "severity": "CRITICAL",
+      "relatedPackages": [
+        "Newtonsoft.Json",
+        "System.Runtime.Serialization.Formatters"
+      ],
+      "relatedCves": [
+        "CVE-2024-21907"
+      ],
+      "summary": "BinaryFormatter and TypeNameHandling.All allow gadget-chain RCE.",
+      "impact": "Remote code execution.",
+      "remediationChecklist": [
+        "Remove BinaryFormatter.",
+        "Use System.Text.Json.",
+        "Never enable TypeNameHandling for untrusted data."
+      ],
+      "vulnerableCode": "JsonConvert.DeserializeObject(body, new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All });",
+      "remediatedCode": "JsonSerializer.Deserialize<OrderDto>(body);",
+      "securityVerification": {
+        "toolLabel": "Roslyn CA2326/SYSLIB0011",
+        "attackerVector": "Sends $type gadget payload.",
+        "safeVerificationTest": "dotnet build -warnaserror",
+        "expectedHardenedResult": "No CA2326.",
+        "defensePrinciple": "Use typed DTO deserialization."
+      }
+    },
+    {
+      "id": "dotnet-hardcoded-connection-secret",
+      "language": "dotnet",
+      "framework": ".NET / Configuration",
+      "title": "Hardcoded Secrets in appsettings.json",
+      "cweId": "CWE-798",
+      "owaspId": "A07:2021",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "Microsoft.Extensions.Configuration"
+      ],
+      "relatedCves": [],
+      "summary": "Credentials in committed config leak via source control.",
+      "impact": "Credential compromise.",
+      "remediationChecklist": [
+        "Use user-secrets locally.",
+        "Use Key Vault / env vars in production."
+      ],
+      "vulnerableCode": "\"ConnectionStrings\": { \"Default\": \"Server=db;User=sa;Password=P@ssw0rd\" }",
+      "remediatedCode": "builder.Configuration.AddAzureKeyVault(new Uri(vaultUri), new DefaultAzureCredential());",
+      "securityVerification": {
+        "toolLabel": "gitleaks",
+        "attackerVector": "Scrapes repo history.",
+        "safeVerificationTest": "gitleaks detect",
+        "expectedHardenedResult": "No secrets.",
+        "defensePrinciple": "Externalize secrets."
+      }
+    }
+  ]
+}

@@ -3,6 +3,8 @@ import { Check, Copy } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import { cn } from '@/src/lib/utils';
 
+import type { SecureCodingLanguage } from '@/src/types/vulnlens';
+
 type HighlightLang = 'java' | 'typescript' | 'dockerfile' | 'xml' | 'json' | 'text';
 
 const KEYWORDS = new Set([
@@ -226,7 +228,7 @@ export function SideBySideCodeDiff({
 }: {
   vulnerableCode: string;
   remediatedCode: string;
-  language: 'java-spring' | 'typescript-node' | 'python-api' | 'dockerfile' | 'cloud-iac';
+  language: SecureCodingLanguage;
   compact?: boolean;
 }) {
   const hlLang: HighlightLang =

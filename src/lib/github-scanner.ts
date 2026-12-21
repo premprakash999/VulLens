@@ -30,7 +30,7 @@ const VALID_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 const VALID_BRANCH = /^[A-Za-z0-9_./-]+$/;
 const VALID_PAT_CHARS = /^[\x21-\x7E]+$/;
 const MAX_PAT_LENGTH = 256;
-const MAX_FETCH_MANIFESTS = 12;
+const MAX_FETCH_MANIFESTS = 40;
 const MAX_RAW_MANIFEST_BYTES = 2 * 1024 * 1024; // 2 MB per remote manifest
 const REPO_CACHE_TTL_MS = 5 * 60_000;
 const MAX_REPO_CACHE_ENTRIES = 25;
@@ -97,11 +97,17 @@ const EXACT_MANIFEST_NAMES = new Set([
   'package.json',
   'package-lock.json',
   'pnpm-lock.yaml',
+  'yarn.lock',
   'bun.lock',
   'requirements.txt',
+  'pyproject.toml',
   'poetry.lock',
+  'uv.lock',
   'go.mod',
+  'cargo.toml',
   'cargo.lock',
+  'composer.lock',
+  'gemfile.lock',
   'dockerfile',
   'docker-compose.yml',
   'docker-compose.yaml',
@@ -113,10 +119,17 @@ const EXACT_MANIFEST_NAMES = new Set([
   'main.tf',
 ]);
 
-function isSupportedManifestPath(relPath: string): boolean {
+export function isSupportedManifestPath(relPath: string): boolean {
   if (!relPath || relPath.includes('..') || relPath.startsWith('/')) return false;
   const segments = relPath.split('/');
   if (segments.some((s) => IGNORED_PATH_SEGMENTS.has(s.toLowerCase()))) return false;
+  const lowerPath = relPath.toLowerCase();
+  if (
+    lowerPath.startsWith('.github/workflows/') &&
+    (lowerPath.endsWith('.yml') || lowerPath.endsWith('.yaml'))
+  ) {
+    return true;
+  }
   const base = segments[segments.length - 1].toLowerCase();
   if (EXACT_MANIFEST_NAMES.has(base)) return true;
   if (base.endsWith('.csproj')) return true;
@@ -131,9 +144,13 @@ function manifestPriority(relPath: string): number {
   const isLock =
     base === 'package-lock.json' ||
     base === 'pnpm-lock.yaml' ||
+    base === 'yarn.lock' ||
     base === 'bun.lock' ||
     base === 'cargo.lock' ||
-    base === 'poetry.lock';
+    base === 'poetry.lock' ||
+    base === 'uv.lock' ||
+    base === 'composer.lock' ||
+    base === 'gemfile.lock';
   // Prefer shallower manifests first; primary manifests slightly ahead of deep lockfiles
   return depth * 10 + (isLock ? 2 : 0);
 }

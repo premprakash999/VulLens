@@ -8,7 +8,7 @@ import {
   SideBySideCodeDiff,
 } from '@/src/components/CodeDiffView';
 import { OWASP_CATEGORIES, SECURE_CODING_RULES } from '@/src/rules';
-import type { SecureCodingRule } from '@/src/types/vulnlens';
+import type { SecureCodingRule, SecureCodingLanguage } from '@/src/types/vulnlens';
 import { cn } from '@/src/lib/utils';
 
 interface OwaspComparatorViewProps {
@@ -17,7 +17,7 @@ interface OwaspComparatorViewProps {
 
 export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps) {
   const [activeTab, setActiveTab] = useState<
-    'java-spring' | 'typescript-node' | 'python-api' | 'dockerfile' | 'cloud-iac' | 'owasp-map'
+    SecureCodingLanguage | 'owasp-map'
   >('java-spring');
   const [selectedRuleId, setSelectedRuleId] = useState<string>(SECURE_CODING_RULES[0]?.id || '');
   const [search, setSearch] = useState('');
@@ -94,6 +94,10 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
               <TabsTrigger value="python-api">Python API</TabsTrigger>
               <TabsTrigger value="dockerfile">Dockerfile</TabsTrigger>
               <TabsTrigger value="cloud-iac">Cloud / IaC</TabsTrigger>
+              <TabsTrigger value="go">Go</TabsTrigger>
+              <TabsTrigger value="rust">Rust</TabsTrigger>
+              <TabsTrigger value="dotnet">.NET</TabsTrigger>
+              <TabsTrigger value="github-actions">GitHub Actions</TabsTrigger>
               <TabsTrigger value="owasp-map">OWASP Top 10 Matrix</TabsTrigger>
             </TabsList>
           </div>
@@ -112,7 +116,7 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
           )}
         </div>
 
-        {(['java-spring', 'typescript-node', 'python-api', 'dockerfile', 'cloud-iac'] as const).map((langTab) => (
+        {(['java-spring', 'typescript-node', 'python-api', 'dockerfile', 'cloud-iac', 'go', 'rust', 'dotnet', 'github-actions'] as const).map((langTab) => (
           <TabsContent key={langTab} value={langTab}>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-4 rounded-lg border border-border bg-card divide-y divide-border overflow-hidden lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto">

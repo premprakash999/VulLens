@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "1.1.0",
+  "ecosystem": "Rust",
+  "language": "rust",
+  "rules": [
+    {
+      "id": "rust-unsafe-unchecked",
+      "language": "rust",
+      "framework": "Rust / Memory Safety",
+      "title": "Unjustified unsafe Blocks with Unchecked Indexing",
+      "cweId": "CWE-787",
+      "owaspId": "A04:2021",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "smallvec",
+        "bytes"
+      ],
+      "relatedCves": [
+        "RUSTSEC-2021-0003"
+      ],
+      "summary": "get_unchecked and raw pointer arithmetic reintroduce memory corruption.",
+      "impact": "Out-of-bounds write and RCE.",
+      "remediationChecklist": [
+        "Prefer safe indexing / get().",
+        "Isolate and document each unsafe block.",
+        "Run cargo miri and cargo geiger."
+      ],
+      "vulnerableCode": "unsafe { *buf.get_unchecked_mut(idx) = v; }",
+      "remediatedCode": "if let Some(slot) = buf.get_mut(idx) { *slot = v; } else { return Err(Error::OutOfRange); }",
+      "securityVerification": {
+        "toolLabel": "cargo-geiger / miri",
+        "attackerVector": "Attacker-controlled idx overflows buffer.",
+        "safeVerificationTest": "cargo geiger && cargo miri test",
+        "expectedHardenedResult": "Unsafe count minimal and tested.",
+        "defensePrinciple": "Bounds-check by default."
+      }
+    },
+    {
+      "id": "rust-yanked-or-advisory-crate",
+      "language": "rust",
+      "framework": "Rust / Supply Chain",
+      "title": "Crates with RustSec Advisories",
+      "cweId": "CWE-1104",
+      "owaspId": "A06:2021",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "time",
+        "chrono",
+        "openssl",
+        "regex"
+      ],
+      "relatedCves": [],
+      "summary": "Unpatched crates with RUSTSEC advisories remain in Cargo.lock.",
+      "impact": "Known vulnerabilities inherited transitively.",
+      "remediationChecklist": [
+        "Run cargo audit in CI.",
+        "Use cargo deny for advisories and licenses.",
+        "Commit Cargo.lock."
+      ],
+      "vulnerableCode": "[dependencies]\ntime = \"0.1\"",
+      "remediatedCode": "[dependencies]\ntime = \"0.3\"",
+      "securityVerification": {
+        "toolLabel": "cargo-audit",
+        "attackerVector": "Exploits known advisory in outdated crate.",
+        "safeVerificationTest": "cargo audit",
+        "expectedHardenedResult": "No advisories.",
+        "defensePrinciple": "Continuously audit lockfile."
+      }
+    },
+    {
+      "id": "rust-command-injection",
+      "language": "rust",
+      "framework": "Rust / std::process",
+      "title": "Shell Command Injection via sh -c",
+      "cweId": "CWE-78",
+      "owaspId": "A03:2021",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "std"
+      ],
+      "relatedCves": [],
+      "summary": "Passing user input into sh -c enables injection.",
+      "impact": "Arbitrary command execution.",
+      "remediationChecklist": [
+        "Use Command::new(bin).arg(x) without a shell.",
+        "Validate input against an allowlist."
+      ],
+      "vulnerableCode": "Command::new(\"sh\").arg(\"-c\").arg(format!(\"ping {}\", host)).output()?;",
+      "remediatedCode": "Command::new(\"ping\").arg(\"-c\").arg(\"1\").arg(&host).output()?;",
+      "securityVerification": {
+        "toolLabel": "clippy",
+        "attackerVector": "host = \"x; rm -rf /\".",
+        "safeVerificationTest": "cargo clippy",
+        "expectedHardenedResult": "No shell invocation with tainted input.",
+        "defensePrinciple": "Avoid shells."
+      }
+    }
+  ]
+}

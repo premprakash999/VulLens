@@ -105,7 +105,7 @@ VulnLens supports scanning private GitHub repositories using a **fine-grained Pe
 ```bash
 # Local CLI scan against a private repository (never pass tokens as CLI flags)
 export GITHUB_PAT="github_pat_..."
-node scripts/vulnlens-ci-scan.mjs --repo stackguard-gman/private-service --threshold 8.0
+npm run cli -- --repo stackguard-gman/private-service --threshold 8.0
 ```
 
 ---
@@ -138,3 +138,14 @@ Every push and pull request to `main` runs `.github/workflows/ci.yml`, executing
 ## License
 
 Licensed under the [Apache License 2.0](./LICENSE).
+
+## v2.0 additions
+
+- **33 input formats** — adds `yarn.lock`, `pyproject.toml`, `uv.lock`, `Cargo.toml`, `composer.lock`, `Gemfile.lock` and GitHub Actions workflows (unpinned actions, `pull_request_target`, excessive permissions).
+- **Real scoring** — CVSS v3.x vector calculator; live FIRST.org EPSS (provenance-tagged *Live* vs *Estimated*; skipped in Air-Gap mode).
+- **No silent caps** — live OSV hydration raised 45 → 250; GitHub scan 12 → 40 manifests.
+- **Policy-as-code** (`src/lib/policy-engine.ts`) — KEV, CVSS×EPSS, SLA, EOL images, expiring waivers; Release Go/No-Go in the PO/SecEng/Architect views.
+- **Persona panels** — Dev Upgrade Planner (+ patch commands), PO sprint ticket CSV, SecEng risk quadrant, Architect posture.
+- **Secure-coding rules** — 20 → 33 (Go, Rust, .NET, GitHub Actions); word-boundary matching.
+- **Unified CLI** — `npm run cli -- package-lock.json .github/workflows/ci.yml --policy .vulnlens-policy.json --format sarif|vex|json|md|upgrade` (exit 1 on policy FAIL).
+- **Agent Skills** — persona skills live locally under `.agents/` (git-ignored, not published).

@@ -164,5 +164,49 @@ test.describe('VulnLens End-to-End Workflows', () => {
 
     await page.getByRole('button', { name: /Fixes/i }).first().click();
     await expect(page.getByText(/Hardened Code|OWASP/i).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Go', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Rust', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '.NET', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'GitHub Actions', exact: true })).toBeVisible();
+  });
+
+  test('renders persona insight panels and EPSS provenance with zero CSP or runtime errors', async ({ page }) => {
+    const pageErrors: string[] = [];
+    const cspErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && /Content Security Policy|CSP/i.test(msg.text())) {
+        cspErrors.push(msg.text());
+      }
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /Load Sample Enterprise Repo/i }).click();
+    await expect(page.getByText(/CVE-2021-44228/i).first()).toBeVisible({ timeout: 15_000 });
+
+    const insights = page.getByTestId('persona-insights');
+
+    // Developer: Upgrade Planner
+    await page.getByRole('button', { name: /^Developer$/i }).first().click();
+    await expect(insights).toBeVisible();
+    await expect(insights.getByText('Upgrade Planner')).toBeVisible();
+
+    // Security Eng: Policy Gate + Risk Quadrant + EPSS provenance label
+    await page.getByRole('button', { name: /^Security Eng$/i }).first().click();
+    await expect(insights.getByText(/Policy Gate:/i)).toBeVisible();
+    await expect(insights.getByText(/Risk Quadrant/i)).toBeVisible();
+    await expect(page.getByText(/EPSS ~?\d+% \((live|est\.)\)/i).first()).toBeVisible();
+
+    // Architect: Estate Posture by Ecosystem
+    await page.getByRole('button', { name: /^Architect$/i }).first().click();
+    await expect(insights.getByText('Estate Posture by Ecosystem')).toBeVisible();
+
+    // Product Owner: Release Go / No-Go + Sprint Backlog Candidates
+    await page.getByRole('button', { name: /^Product Owner$/i }).first().click();
+    await expect(insights.getByText(/Release Go \/ No-Go:/i)).toBeVisible();
+    await expect(insights.getByText('Sprint Backlog Candidates')).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+    expect(cspErrors).toEqual([]);
   });
 });

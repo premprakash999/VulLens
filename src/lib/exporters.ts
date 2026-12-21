@@ -6,7 +6,7 @@ import type {
   WorkspaceSnapshot,
 } from '@/src/types/vulnlens';
 
-function triggerDownload(content: string, filename: string, mimeType: string): void {
+export function triggerDownload(content: string, filename: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -166,7 +166,9 @@ export function buildIssueMarkdownForFinding(
   const fixed = item.fixedVersion || 'Upgrade to patched version';
   const epssStr =
     typeof item.epssScore === 'number'
-      ? `${(item.epssScore * 100).toFixed(1)}% (P${(item.epssPercentile ?? 90).toFixed(0)})`
+      ? `${(item.epssScore * 100).toFixed(1)}% (P${(item.epssPercentile ?? 90).toFixed(0)})${
+          'epssSource' in item && item.epssSource === 'FIRST_LIVE' ? ' [live FIRST.org]' : ' [estimated]'
+        }`
       : 'N/A';
 
   const headerPrefix = target === 'ado' ? '### Security Work Item' : '## Security Advisory Remediation';
@@ -584,7 +586,14 @@ export function buildCycloneDxSbomVexPayload(
         return 'deb';
       case 'Alpine':
         return 'apk';
+      case 'Packagist':
+        return 'composer';
+      case 'RubyGems':
+        return 'gem';
+      case 'GitHub Actions':
+        return 'github';
       case 'Cloud / IaC':
+      default:
         return 'generic';
     }
   };

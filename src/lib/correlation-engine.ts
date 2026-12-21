@@ -1,5 +1,6 @@
 import { BASE_IMAGE_RISK_POLICIES, BUNDLED_OSV_ADVISORIES } from '@/src/data/bundled-advisories';
 import { BUNDLED_CISA_KEV_CATALOG } from '@/src/data/cisa-kev-snapshot';
+import { calculateCvssBaseScore } from '@/src/lib/cvss';
 import { packageKey } from '@/src/lib/osv-client';
 import {
   compareVersions,
@@ -39,32 +40,53 @@ function extractPrimaryCve(advisory: OsvAdvisory): string {
   return (cve || advisory.id).toUpperCase();
 }
 
-function parseCvssFromAdvisory(advisory: OsvAdvisory): { severity: Severity; cvssScore: number } {
-  const dbScore = advisory.database_specific?.cvss_score;
-  const dbSev = advisory.database_specific?.severity?.toUpperCase();
+function parseCvssFromAdvisory(advisory: OsvAdvisory): {
+  severity: Severity;
+  cvssScore: number;
+  cvssVector?: string;
+  cvssSource: 'CVSS_VECTOR' | 'OSV_SCORE' | 'ESTIMATED';
+} {
+  // 1. Prefer real mathematical CVSS v3.1 / v3.0 / v4.0 base score from OSV severity vectors
+  for (const sevItem of advisory.severity || []) {
+    const raw = sevItem?.score || '';
+    const computed = calculateCvssBaseScore(raw);
+    if (computed) {
+      return {
+        severity: computed.severity,
+        cvssScore: computed.score,
+        cvssVector: computed.vector,
+        cvssSource: 'CVSS_VECTOR',
+      };
+    }
+    const numericMatch = raw.match(/^(\d+(?:\.\d+)?)$/);
+    if (numericMatch) {
+      const score = parseFloat(numericMatch[1]);
+      if (score >= 0 && score <= 10) {
+        const sev: Severity =
+          score >= 9.0 ? 'CRITICAL' : score >= 7.0 ? 'HIGH' : score >= 4.0 ? 'MEDIUM' : 'LOW';
+        return { severity: sev, cvssScore: Number(score.toFixed(1)), cvssSource: 'OSV_SCORE' };
+      }
+    }
+  }
 
+  // 2. Fallback to database_specific numeric score if provided
+  const dbScore = advisory.database_specific?.cvss_score;
   if (typeof dbScore === 'number' && !Number.isNaN(dbScore)) {
     const sev: Severity =
       dbScore >= 9.0 ? 'CRITICAL' : dbScore >= 7.0 ? 'HIGH' : dbScore >= 4.0 ? 'MEDIUM' : 'LOW';
-    return { severity: sev, cvssScore: Number(dbScore.toFixed(1)) };
+    return { severity: sev, cvssScore: Number(dbScore.toFixed(1)), cvssSource: 'OSV_SCORE' };
   }
 
-  if (dbSev === 'CRITICAL') return { severity: 'CRITICAL', cvssScore: 9.4 };
-  if (dbSev === 'HIGH') return { severity: 'HIGH', cvssScore: 7.8 };
-  if (dbSev === 'MODERATE' || dbSev === 'MEDIUM') return { severity: 'MEDIUM', cvssScore: 5.8 };
-  if (dbSev === 'LOW') return { severity: 'LOW', cvssScore: 3.1 };
-
-  // Parse CVSS vector hints if score is vector string
-  const sevEntry = advisory.severity?.[0]?.score || '';
-  const numericMatch = sevEntry.match(/^(\d+(?:\.\d+)?)$/);
-  if (numericMatch) {
-    const score = parseFloat(numericMatch[1]);
-    const sev: Severity =
-      score >= 9.0 ? 'CRITICAL' : score >= 7.0 ? 'HIGH' : score >= 4.0 ? 'MEDIUM' : 'LOW';
-    return { severity: sev, cvssScore: score };
+  // 3. Fallback to severity label estimation
+  const dbSev = advisory.database_specific?.severity?.toUpperCase();
+  if (dbSev === 'CRITICAL') return { severity: 'CRITICAL', cvssScore: 9.4, cvssSource: 'ESTIMATED' };
+  if (dbSev === 'HIGH') return { severity: 'HIGH', cvssScore: 7.8, cvssSource: 'ESTIMATED' };
+  if (dbSev === 'MODERATE' || dbSev === 'MEDIUM') {
+    return { severity: 'MEDIUM', cvssScore: 5.8, cvssSource: 'ESTIMATED' };
   }
+  if (dbSev === 'LOW') return { severity: 'LOW', cvssScore: 3.1, cvssSource: 'ESTIMATED' };
 
-  return { severity: 'HIGH', cvssScore: 7.5 };
+  return { severity: 'HIGH', cvssScore: 7.5, cvssSource: 'ESTIMATED' };
 }
 
 function extractFixedVersionFromAdvisory(
@@ -141,6 +163,14 @@ function buildManifestDiff(
   }
 
   if (ecosystem === 'PyPI') {
+    if (pkg?.sourceType === 'pyproject.toml') {
+      return {
+        filename: pkg.sourceFile || 'pyproject.toml',
+        language: 'text',
+        before: `"${packageName}==${currentVersion}"`,
+        after: `"${packageName}>=${fixedVersion}"`,
+      };
+    }
     return {
       filename: pkg?.sourceFile || 'requirements.txt',
       language: 'text',
@@ -175,6 +205,33 @@ function buildManifestDiff(
       language: 'xml',
       before: `<PackageReference Include="${packageName}" Version="${currentVersion}" />`,
       after: `<PackageReference Include="${packageName}" Version="${fixedVersion}" />`,
+    };
+  }
+
+  if (ecosystem === 'Packagist') {
+    return {
+      filename: pkg?.sourceFile || 'composer.json',
+      language: 'json',
+      before: `"${packageName}": "${currentVersion}"`,
+      after: `"${packageName}": "^${fixedVersion}"`,
+    };
+  }
+
+  if (ecosystem === 'RubyGems') {
+    return {
+      filename: pkg?.sourceFile || 'Gemfile',
+      language: 'text',
+      before: `gem "${packageName}", "${currentVersion}"`,
+      after: `gem "${packageName}", ">= ${fixedVersion}"`,
+    };
+  }
+
+  if (ecosystem === 'GitHub Actions') {
+    return {
+      filename: pkg?.sourceFile || '.github/workflows/ci.yml',
+      language: 'text',
+      before: `uses: ${packageName}@${currentVersion}`,
+      after: `uses: ${packageName}@<40-char-commit-sha> # ${currentVersion}`,
     };
   }
 
@@ -339,7 +396,7 @@ export function correlateWorkspaceFindings(params: {
         .map((id) => kevMap.get(id))
         .find(Boolean);
 
-      const { severity, cvssScore } = parseCvssFromAdvisory(adv);
+      const { severity, cvssScore, cvssVector, cvssSource } = parseCvssFromAdvisory(adv);
       const fixedVersion =
         extractFixedVersionFromAdvisory(adv, pkg.name, pkg.version) ||
         matchedVit?.fixedVersion ||
@@ -384,8 +441,11 @@ export function correlateWorkspaceFindings(params: {
         lifecycleState,
         severity: kevEntry && severity === 'MEDIUM' ? 'HIGH' : severity,
         cvssScore,
+        cvssVector,
+        cvssSource,
         epssScore,
         epssPercentile,
+        epssSource: 'ESTIMATED',
         cweIds,
         owaspCategory,
         owaspName,

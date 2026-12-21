@@ -285,7 +285,11 @@ export function FindingDetailDrawer({
             </div>
 
             <div className="rounded-lg border border-border bg-muted/30 p-3.5">
-              <div className="text-[11px] text-muted-foreground">EPSS Probability</div>
+              <div className="text-[11px] text-muted-foreground">EPSS Probability
+                <span className="ml-1.5 rounded bg-muted px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide">
+                  {'epssSource' in finding && finding.epssSource === 'FIRST_LIVE' ? 'Live · FIRST.org' : 'Estimated'}
+                </span>
+              </div>
               <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-amber-700 dark:text-amber-400">
                 {(epssScore * 100).toFixed(1)}%
                 <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">

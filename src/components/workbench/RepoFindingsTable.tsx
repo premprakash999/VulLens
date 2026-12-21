@@ -804,7 +804,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
                               {f.cveId}
                             </div>
                             <div className="mt-0.5 font-mono text-[11px] tabular-nums text-amber-700 dark:text-amber-400">
-                              EPSS {epssPct}% · {f.cweIds[0] || f.owaspCategory}
+                              EPSS {f.epssSource === 'FIRST_LIVE' ? '' : '~'}{epssPct}%{f.epssSource === 'FIRST_LIVE' ? ' (live)' : ' (est.)'} · {f.cweIds[0] || f.owaspCategory}
                             </div>
                           </td>
                           <td className="py-3 px-4 align-top">

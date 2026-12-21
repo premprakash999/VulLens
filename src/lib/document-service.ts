@@ -9,12 +9,16 @@ import {
   parseBuildGradle,
   parseBunLock,
   parseCargoLock,
+  parseCargoToml,
   parseCisaKevJson,
+  parseComposerLock,
   parseContainerYaml,
   parseCsprojXml,
   parseCycloneDxSbom,
   parseCycloneDxXml,
   parseDockerfile,
+  parseGemfileLock,
+  parseGitHubActionsWorkflow,
   parseGoMod,
   parseGrypeJson,
   parseOwaspDependencyCheckXml,
@@ -23,6 +27,7 @@ import {
   parsePnpmLockYaml,
   parsePoetryLock,
   parsePomXml,
+  parsePyprojectToml,
   parseRequirementsTxt,
   parseSarifJson,
   parseServiceNowVit,
@@ -30,6 +35,8 @@ import {
   parseTerraformHcl,
   parseTrivyJson,
   parseUniversalScannerJson,
+  parseUvLock,
+  parseYarnLock,
 } from '@/src/lib/parsers';
 import { generateSafeId, MAX_LOCAL_FILE_BYTES } from '@/src/lib/sanitize';
 import type {
@@ -93,6 +100,10 @@ const PARSER_STRATEGIES: Readonly<Record<SourceFileType, DocumentParserStrategy>
     const packages = parsePnpmLockYaml(content, filename);
     return { packages, summary: `${packages.length} pnpm lockfile packages parsed` };
   },
+  'yarn.lock': (content, filename) => {
+    const packages = parseYarnLock(content, filename);
+    return { packages, summary: `${packages.length} Yarn lockfile packages parsed` };
+  },
   'bun.lock': (content, filename) => {
     const packages = parseBunLock(content, filename);
     return { packages, summary: `${packages.length} Bun lockfile packages parsed` };
@@ -101,17 +112,45 @@ const PARSER_STRATEGIES: Readonly<Record<SourceFileType, DocumentParserStrategy>
     const packages = parseRequirementsTxt(content, filename);
     return { packages, summary: `${packages.length} PyPI requirements parsed` };
   },
+  'pyproject.toml': (content, filename) => {
+    const packages = parsePyprojectToml(content, filename);
+    return { packages, summary: `${packages.length} pyproject.toml dependencies parsed` };
+  },
   'poetry.lock': (content, filename) => {
     const packages = parsePoetryLock(content, filename);
     return { packages, summary: `${packages.length} Poetry PyPI packages parsed` };
+  },
+  'uv.lock': (content, filename) => {
+    const packages = parseUvLock(content, filename);
+    return { packages, summary: `${packages.length} uv lockfile PyPI packages parsed` };
   },
   'go.mod': (content, filename) => {
     const packages = parseGoMod(content, filename);
     return { packages, summary: `${packages.length} Go modules parsed` };
   },
+  'Cargo.toml': (content, filename) => {
+    const packages = parseCargoToml(content, filename);
+    return { packages, summary: `${packages.length} Cargo.toml Rust dependencies parsed` };
+  },
   'Cargo.lock': (content, filename) => {
     const packages = parseCargoLock(content, filename);
     return { packages, summary: `${packages.length} Rust crates parsed` };
+  },
+  'composer.lock': (content, filename) => {
+    const packages = parseComposerLock(content, filename);
+    return { packages, summary: `${packages.length} Composer Packagist packages parsed` };
+  },
+  'Gemfile.lock': (content, filename) => {
+    const packages = parseGemfileLock(content, filename);
+    return { packages, summary: `${packages.length} RubyGems lockfile gems parsed` };
+  },
+  'github-actions': (content, filename) => {
+    const { packages, artifacts } = parseGitHubActionsWorkflow(content, filename);
+    return {
+      packages,
+      artifacts,
+      summary: `${packages.length} GitHub Action${packages.length === 1 ? '' : 's'} + ${artifacts.length} supply-chain check${artifacts.length === 1 ? '' : 's'}`,
+    };
   },
   Dockerfile: (content, filename) => {
     const packages = parseDockerfile(content, filename);

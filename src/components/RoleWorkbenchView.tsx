@@ -24,6 +24,7 @@ import {
   ManagerMetricsPanel,
   type ManagerPivotFilter,
 } from '@/src/components/workbench/ManagerMetricsPanel';
+import { PersonaInsightsPanel } from '@/src/components/workbench/PersonaInsightsPanel';
 import { RepoFindingsTable } from '@/src/components/workbench/RepoFindingsTable';
 import type { ActiveScreen } from '@/src/hooks/useVulnLensWorkspace';
 import {
@@ -1026,6 +1027,8 @@ export function RoleWorkbenchView({
           </button>
         ))}
       </div>
+
+      <PersonaInsightsPanel role={userRole} findings={findings} triageNotes={triageNotes} />
 
       {userRole === 'manager' && (
         <ManagerMetricsPanel

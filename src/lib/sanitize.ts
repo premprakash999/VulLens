@@ -82,6 +82,18 @@ export function sanitizeReferences(
   return clean;
 }
 
+const ALLOWED_VEX_JUSTIFICATIONS = new Set([
+  'code_not_present',
+  'code_not_reachable',
+  'requires_configuration',
+  'requires_dependency',
+  'requires_environment',
+  'protected_by_compiler',
+  'protected_at_runtime',
+  'protected_at_perimeter',
+  'protected_by_mitigating_control',
+]);
+
 export function sanitizeTriageNotesMap(raw: unknown): Record<string, TriageNote> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const result: Record<string, TriageNote> = {};
@@ -92,6 +104,14 @@ export function sanitizeTriageNotesMap(raw: unknown): Record<string, TriageNote>
       typeof note.findingId === 'string' && !FORBIDDEN_KEYS.has(note.findingId)
         ? note.findingId
         : key;
+    const vexJust =
+      typeof note.vexJustification === 'string' && ALLOWED_VEX_JUSTIFICATIONS.has(note.vexJustification)
+        ? (note.vexJustification as TriageNote['vexJustification'])
+        : undefined;
+    const waiverExp =
+      typeof note.waiverExpiresAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(note.waiverExpiresAt.trim())
+        ? note.waiverExpiresAt.trim()
+        : undefined;
     result[key] = {
       findingId: safeFindingId,
       status:
@@ -103,6 +123,8 @@ export function sanitizeTriageNotesMap(raw: unknown): Record<string, TriageNote>
           : 'OPEN',
       owner: typeof note.owner === 'string' ? note.owner.slice(0, 120) : undefined,
       note: typeof note.note === 'string' ? note.note.slice(0, 4000) : '',
+      vexJustification: vexJust,
+      waiverExpiresAt: waiverExp,
       updatedAt:
         typeof note.updatedAt === 'string' ? note.updatedAt : new Date().toISOString(),
     };
@@ -110,13 +132,16 @@ export function sanitizeTriageNotesMap(raw: unknown): Record<string, TriageNote>
   return result;
 }
 
+/** Parses JSON while stripping prototype-pollution keys (`__proto__`, `constructor`, `prototype`). */
+export function safeJsonParse(content: string): unknown {
+  return JSON.parse(content, (key, value) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
+}
+
 export function sanitizeImportedWorkspace(content: string): Partial<WorkspaceSnapshot> {
   if (new Blob([content]).size > MAX_LOCAL_FILE_BYTES) {
     throw new Error('Workspace file exceeds the 15 MB local import limit.');
   }
-  const parsed = JSON.parse(content, (key, value) =>
-    FORBIDDEN_KEYS.has(key) ? undefined : value
-  ) as Record<string, unknown>;
+  const parsed = safeJsonParse(content) as Record<string, unknown>;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Array.isArray(parsed.documents)) {
     throw new Error('Invalid VulnLens workspace JSON file.');
   }

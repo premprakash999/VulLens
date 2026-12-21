@@ -6,6 +6,9 @@ export type Ecosystem =
   | 'Go'
   | 'crates.io'
   | 'NuGet'
+  | 'Packagist'
+  | 'RubyGems'
+  | 'GitHub Actions'
   | 'Debian'
   | 'Alpine'
   | 'Cloud / IaC';
@@ -41,6 +44,17 @@ export type NetworkMode = 'LIVE_OSV' | 'AIR_GAPPED';
 
 export type TriageStatus = 'OPEN' | 'IN_PROGRESS' | 'MITIGATED' | 'ACCEPTED_RISK' | 'FALSE_POSITIVE';
 
+export type VexJustification =
+  | 'code_not_present'
+  | 'code_not_reachable'
+  | 'requires_configuration'
+  | 'requires_dependency'
+  | 'requires_environment'
+  | 'protected_by_compiler'
+  | 'protected_at_runtime'
+  | 'protected_at_perimeter'
+  | 'protected_by_mitigating_control';
+
 export type SourceFileType =
   | 'pom.xml'
   | 'build.gradle'
@@ -48,11 +62,18 @@ export type SourceFileType =
   | 'package.json'
   | 'package-lock.json'
   | 'pnpm-lock.yaml'
+  | 'yarn.lock'
   | 'bun.lock'
   | 'requirements.txt'
+  | 'pyproject.toml'
   | 'poetry.lock'
+  | 'uv.lock'
   | 'go.mod'
+  | 'Cargo.toml'
   | 'Cargo.lock'
+  | 'composer.lock'
+  | 'Gemfile.lock'
+  | 'github-actions'
   | 'Dockerfile'
   | 'container-yaml'
   | 'terraform-hcl'
@@ -214,6 +235,8 @@ export interface TriageNote {
   status: TriageStatus;
   note: string;
   owner?: string;
+  vexJustification?: VexJustification;
+  waiverExpiresAt?: string; // ISO YYYY-MM-DD
   updatedAt: string;
 }
 
@@ -237,8 +260,11 @@ export interface CorrelatedFinding {
   lifecycleState: LifecycleState;
   severity: Severity;
   cvssScore: number;
+  cvssVector?: string;
+  cvssSource?: 'CVSS_VECTOR' | 'OSV_SCORE' | 'ESTIMATED';
   epssScore?: number;
   epssPercentile?: number;
+  epssSource?: 'FIRST_LIVE' | 'ESTIMATED';
   cweIds: string[];
   owaspCategory: string;
   owaspName: string;
@@ -299,9 +325,20 @@ export interface SecurityVerificationPlaybook {
   defensePrinciple: string;
 }
 
+export type SecureCodingLanguage =
+  | 'java-spring'
+  | 'typescript-node'
+  | 'python-api'
+  | 'go'
+  | 'rust'
+  | 'dotnet'
+  | 'dockerfile'
+  | 'cloud-iac'
+  | 'github-actions';
+
 export interface SecureCodingRule {
   id: string;
-  language: 'java-spring' | 'typescript-node' | 'python-api' | 'dockerfile' | 'cloud-iac';
+  language: SecureCodingLanguage;
   framework: string;
   title: string;
   cweId: string;
@@ -332,6 +369,42 @@ export interface OwaspCategoryMapping {
   verificationChecklist: string[];
 }
 
+export interface PolicyConfig {
+  readonly id: string;
+  readonly name: string;
+  readonly failOnCisaKev: boolean;
+  readonly maxCvssThreshold: number; // e.g., 8.0
+  readonly minEpssForGate: number; // e.g., 0.0 (any) or 0.20 (20%+)
+  readonly blockOnSlaOverdue: boolean;
+  readonly blockOnUnpinnedActions: boolean;
+  readonly blockOnEolBaseImages: boolean;
+  readonly ignoreDevDependencies: boolean;
+  readonly respectValidWaivers: boolean;
+}
+
+export interface PolicyViolation {
+  readonly rule:
+    | 'CISA_KEV'
+    | 'CVSS_EPSS_THRESHOLD'
+    | 'SLA_OVERDUE'
+    | 'UNPINNED_ACTION'
+    | 'EOL_BASE_IMAGE'
+    | 'EXPIRED_WAIVER';
+  readonly findingId: string;
+  readonly cveId: string;
+  readonly packageName: string;
+  readonly reason: string;
+}
+
+export interface PolicyEvaluationResult {
+  readonly status: 'PASS' | 'WARN' | 'FAIL';
+  readonly policyName: string;
+  readonly evaluatedFindings: number;
+  readonly waivedFindings: number;
+  readonly expiredWaivers: number;
+  readonly violations: PolicyViolation[];
+}
+
 export interface WorkspaceSnapshot {
   version: string;
   exportedAt: string;
@@ -345,6 +418,7 @@ export interface WorkspaceSnapshot {
   refreshIntervalMinutes?: RefreshIntervalMinutes;
   activeProfileId?: string;
   customProfiles?: TechStackProfile[];
+  policyConfig?: PolicyConfig;
   documents: IngestedDocument[];
   packages: ParsedPackage[];
   vitRecords: ServiceNowVitRecord[];

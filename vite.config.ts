@@ -15,6 +15,19 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // React Fast Refresh injects an inline preamble in dev mode only; production builds stay strict.
+      {
+        name: 'dev-only-csp-hmr',
+        apply: 'serve',
+        transformIndexHtml(html: string): string {
+          return html
+            .replace(
+              "script-src 'self' 'wasm-unsafe-eval'",
+              "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'"
+            )
+            .replace("style-src-elem 'self'", "style-src-elem 'self' 'unsafe-inline'");
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -37,6 +50,25 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
+      },
+    },
+    build: {
+      target: 'es2022',
+      sourcemap: false,
+      chunkSizeWarningLimit: 600,
+      rollupOptions: {
+        output: {
+          // Stable vendor/data chunks improve long-term caching and keep the entry chunk small.
+          manualChunks(id: string) {
+            if (id.includes('node_modules')) {
+              if (/[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'vendor-react';
+              if (id.includes('jspdf') || id.includes('html2canvas') || id.includes('canvg')) return 'vendor-pdf';
+              if (id.includes('radix') || id.includes('lucide')) return 'vendor-ui';
+            }
+            if (id.includes('/src/data/bundled-advisories') || id.includes('/src/rules/')) return 'data-security';
+            return undefined;
+          },
+        },
       },
     },
     server: {

@@ -4,6 +4,7 @@ build/
 dist/
 coverage/
 public/wasm/
+rust-engine/target/
 .DS_Store
 Thumbs.db
 *.log
@@ -43,6 +44,7 @@ launch-assets/
 
 # Agent Skills & AI Tooling Metadata (keep local only)
 .agent/
+.agents/
 .aistudio/
 .claude/
 .cursor/
@@ -53,4 +55,3 @@ standards/
 AGENTS.md
 CLAUDE.md
 *.prompt.md
-

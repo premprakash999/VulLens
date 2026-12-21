@@ -7,13 +7,14 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "build:wasm": "wasm-pack build rust-engine --target web --release --out-dir ../public/wasm",
-    "scan:ci": "node scripts/vulnlens-ci-scan.mjs --root . --threshold 8.0",
+    "scan:ci": "node --import ./scripts/ts-alias-loader.mjs scripts/vulnlens-cli.mjs --root . --threshold 8.0",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit",
+    "lint": "tsc --noEmit && biome lint src scripts",
     "test": "node --import ./scripts/ts-alias-loader.mjs --test tests/*.test.mjs",
     "test:e2e": "playwright test",
-    "test:e2e:demo": "PW_VIDEO=on playwright test --project=chromium"
+    "test:e2e:demo": "PW_VIDEO=on playwright test --project=chromium",
+    "cli": "node --import ./scripts/ts-alias-loader.mjs scripts/vulnlens-cli.mjs"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.1",
@@ -38,6 +39,7 @@
     "vite": "^8.4.4"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@playwright/test": "^1.52.0",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",

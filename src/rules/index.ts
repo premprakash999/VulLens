@@ -4,6 +4,10 @@ import typescriptNodeRaw from './typescript-node.json';
 import pythonApiRaw from './python-api.json';
 import dockerfileRaw from './dockerfile.json';
 import cloudIacRaw from './cloud-iac.json';
+import goRaw from './go.json';
+import rustRaw from './rust.json';
+import dotnetRaw from './dotnet.json';
+import ghaRaw from './github-actions.json';
 import type { OwaspCategoryMapping, SecureCodingRule } from '@/src/types/vulnlens';
 
 export const OWASP_CATEGORIES: OwaspCategoryMapping[] = owaspMapRaw.categories as OwaspCategoryMapping[];
@@ -14,6 +18,10 @@ export const SECURE_CODING_RULES: SecureCodingRule[] = [
   ...(pythonApiRaw.rules as SecureCodingRule[]),
   ...(dockerfileRaw.rules as SecureCodingRule[]),
   ...(cloudIacRaw.rules as SecureCodingRule[]),
+  ...(goRaw.rules as SecureCodingRule[]),
+  ...(rustRaw.rules as SecureCodingRule[]),
+  ...(dotnetRaw.rules as SecureCodingRule[]),
+  ...(ghaRaw.rules as SecureCodingRule[]),
 ];
 
 const OWASP_ASVS_MAP: Record<string, string> = {
@@ -77,7 +85,10 @@ export function findMatchingRule(params: {
     const byPkg = SECURE_CODING_RULES.find((r) =>
       r.relatedPackages.some((p) => {
         const pLower = p.toLowerCase();
-        return pkgLower === pLower || pkgLower.includes(pLower) || pLower.includes(pkgLower);
+        if (pkgLower === pLower) return true;
+        // Word-boundary match (e.g. "node" matches "node:16-alpine" but not "nodemailer")
+        const esc = pLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`(^|[\\s/:@_-])${esc}($|[\\s/:@_.-])`).test(pkgLower);
       })
     );
     if (byPkg) return byPkg;
@@ -94,6 +105,14 @@ export function findMatchingRule(params: {
       ? 'dockerfile'
       : params.ecosystem === 'Cloud / IaC'
       ? 'cloud-iac'
+      : params.ecosystem === 'Go'
+      ? 'go'
+      : params.ecosystem === 'crates.io'
+      ? 'rust'
+      : params.ecosystem === 'NuGet'
+      ? 'dotnet'
+      : params.ecosystem === 'GitHub Actions'
+      ? 'github-actions'
       : undefined;
 
   if (cweSet.size > 0) {

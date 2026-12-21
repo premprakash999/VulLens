@@ -104,6 +104,8 @@ const OSV_SUPPORTED_ECOSYSTEMS = new Set([
   'Go',
   'crates.io',
   'NuGet',
+  'Packagist',
+  'RubyGems',
   'Debian',
   'Alpine',
 ]);
@@ -112,7 +114,8 @@ export async function queryVulnerabilitiesForPackages(
   packages: ParsedPackage[],
   mode: NetworkMode,
   onProgress?: (msg: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { maxHydrate?: number }
 ): Promise<OsvQueryExecutionSummary> {
   const advisoriesByPackageKey = new Map<string, OsvAdvisory[]>();
   const scannable = packages.filter((p) => OSV_SUPPORTED_ECOSYSTEMS.has(p.ecosystem));
@@ -235,14 +238,13 @@ export async function queryVulnerabilitiesForPackages(
     }
 
     const hydratedById = new Map<string, OsvAdvisory>();
-    // Hydrate the newest/most relevant advisories (capped at 45 per scan so browsers finish in ~1-2s)
-    const MAX_LIVE_HYDRATE = 45;
+    const MAX_LIVE_HYDRATE = options?.maxHydrate ?? 250;
     const truncatedCount = Math.max(0, uniqueStubs.size - MAX_LIVE_HYDRATE);
     let failedHydrations = 0;
     const stubArray = Array.from(uniqueStubs.values())
       .sort((a, b) => (b.modified || '').localeCompare(a.modified || ''))
       .slice(0, MAX_LIVE_HYDRATE);
-    const CONCURRENCY = 10;
+    const CONCURRENCY = 12;
 
     for (let i = 0; i < stubArray.length; i += CONCURRENCY) {
       if (signal?.aborted) {
