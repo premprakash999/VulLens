@@ -18,3 +18,8 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+[package.metadata.wasm-pack.profile.release]
+# rustc already emits LTO + size-optimized WASM; disable wasm-pack's older bundled wasm-opt
+# which rejects Rust 1.82+ bulk-memory instructions.
+wasm-opt = false
