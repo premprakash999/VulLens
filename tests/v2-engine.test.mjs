@@ -13,6 +13,7 @@ import { evaluatePolicy, parsePolicyConfig, DEFAULT_POLICY } from '@/src/lib/pol
 import { buildUpgradePlan, buildTicketCsv } from '@/src/lib/upgrade-planner';
 import { findMatchingRule, SECURE_CODING_RULES } from '@/src/rules';
 import { hydrateFindingsWithLiveEpss } from '@/src/lib/epss-client';
+import { sanitizeImportedWorkspace } from '@/src/lib/sanitize';
 
 describe('CVSS calculator', () => {
   it('scores canonical vectors', () => {
@@ -83,5 +84,26 @@ describe('EPSS hydration', () => {
     const r = await hydrateFindingsWithLiveEpss([{ cveId: 'CVE-2021-44228', aliases: [] }], 'AIR_GAPPED');
     assert.equal(r.usedLiveApi, false);
     assert.equal(r.findings[0].epssSource, 'ESTIMATED');
+  });
+});
+
+describe('workspace policyConfig import', () => {
+  it('clamps out-of-range values and strips prototype pollution', () => {
+    const raw = JSON.stringify({
+      documents: [],
+      policyConfig: {
+        name: 'Strict Prod',
+        maxCvssThreshold: 42,
+        minEpssForGate: -5,
+        failOnCisaKev: false,
+        __proto__: { polluted: true },
+      },
+    });
+    const sanitized = sanitizeImportedWorkspace(raw);
+    assert.equal(sanitized.policyConfig?.name, 'Strict Prod');
+    assert.equal(sanitized.policyConfig?.maxCvssThreshold, 10);
+    assert.equal(sanitized.policyConfig?.minEpssForGate, 0);
+    assert.equal(sanitized.policyConfig?.failOnCisaKev, false);
+    assert.equal(({}).polluted, undefined);
   });
 });

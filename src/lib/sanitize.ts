@@ -1,3 +1,4 @@
+import { parsePolicyConfig } from '@/src/lib/policy-engine';
 import type {
   CorrelatedFinding,
   IntelligenceSource,
@@ -195,6 +196,10 @@ export function sanitizeImportedWorkspace(content: string): Partial<WorkspaceSna
     customProfiles: Array.isArray(parsed.customProfiles)
       ? (parsed.customProfiles as NonNullable<WorkspaceSnapshot['customProfiles']>).slice(0, 50)
       : undefined,
+    policyConfig:
+      parsed.policyConfig && typeof parsed.policyConfig === 'object'
+        ? parsePolicyConfig(parsed.policyConfig)
+        : undefined,
     documents: (parsed.documents as WorkspaceSnapshot['documents']).slice(0, 200),
     packages: Array.isArray(parsed.packages)
       ? (parsed.packages as WorkspaceSnapshot['packages']).slice(0, 10_000)

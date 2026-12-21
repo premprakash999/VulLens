@@ -50,6 +50,7 @@ import type {
   RadarVulnerability,
   ServiceNowVitRecord,
   TechStackProfile,
+  PolicyConfig,
   TriageNote,
   UserRole,
 } from '@/src/types/vulnlens';
@@ -70,6 +71,8 @@ interface RoleWorkbenchViewProps {
   readonly radarLastSyncedAt: string | null;
   readonly radarStatuses: SourceFetchStatus[];
   readonly alertCvssThreshold: number;
+  readonly policyConfig: PolicyConfig;
+  readonly onUpdatePolicyConfig: (policy: PolicyConfig) => void;
   readonly browserNotificationsEnabled: boolean;
   readonly onChangeAlertCvssThreshold: (threshold: number) => void;
   readonly onToggleBrowserNotifications: () => void;
@@ -138,6 +141,8 @@ export function RoleWorkbenchView({
   radarLastSyncedAt,
   radarStatuses,
   alertCvssThreshold,
+  policyConfig,
+  onUpdatePolicyConfig,
   browserNotificationsEnabled,
   onChangeAlertCvssThreshold,
   onToggleBrowserNotifications,
@@ -1028,7 +1033,13 @@ export function RoleWorkbenchView({
         ))}
       </div>
 
-      <PersonaInsightsPanel role={userRole} findings={findings} triageNotes={triageNotes} />
+      <PersonaInsightsPanel
+        role={userRole}
+        findings={findings}
+        triageNotes={triageNotes}
+        policyConfig={policyConfig}
+        onUpdatePolicyConfig={onUpdatePolicyConfig}
+      />
 
       {userRole === 'manager' && (
         <ManagerMetricsPanel

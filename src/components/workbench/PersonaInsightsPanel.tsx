@@ -1,21 +1,36 @@
-import { useMemo } from 'react';
-import { Download, ShieldCheck, ShieldAlert, ShieldX, Wrench } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import {
+  Download,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldX,
+  SlidersHorizontal,
+  Upload,
+  Wrench,
+} from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
 import { triggerDownload } from '@/src/lib/exporters';
-import { evaluatePolicy } from '@/src/lib/policy-engine';
+import { DEFAULT_POLICY, evaluatePolicy, parsePolicyConfig } from '@/src/lib/policy-engine';
+import { safeJsonParse } from '@/src/lib/sanitize';
 import {
   buildTicketCsv,
   buildUpgradeCommands,
   buildUpgradePlan,
 } from '@/src/lib/upgrade-planner';
 import { cn } from '@/src/lib/utils';
-import type { CorrelatedFinding, TriageNote, UserRole } from '@/src/types/vulnlens';
+import type { CorrelatedFinding, PolicyConfig, TriageNote, UserRole } from '@/src/types/vulnlens';
 
 interface Props {
   readonly role: UserRole;
   readonly findings: CorrelatedFinding[];
   readonly triageNotes: Record<string, TriageNote>;
+  readonly policyConfig: PolicyConfig;
+  readonly onUpdatePolicyConfig: (policy: PolicyConfig) => void;
 }
+
+const MAX_POLICY_FILE_BYTES = 64 * 1024;
 
 const STATUS_STYLE = {
   PASS: { icon: ShieldCheck, cls: 'text-emerald-700 dark:text-emerald-400', label: 'GO' },
@@ -23,10 +38,41 @@ const STATUS_STYLE = {
   FAIL: { icon: ShieldX, cls: 'text-red-700 dark:text-red-400', label: 'NO-GO' },
 } as const;
 
+const POLICY_TOGGLES: ReadonlyArray<{
+  readonly key:
+    | 'failOnCisaKev'
+    | 'blockOnSlaOverdue'
+    | 'blockOnUnpinnedActions'
+    | 'blockOnEolBaseImages'
+    | 'ignoreDevDependencies'
+    | 'respectValidWaivers';
+  readonly label: string;
+}> = [
+  { key: 'failOnCisaKev', label: 'Fail on CISA KEV' },
+  { key: 'blockOnSlaOverdue', label: 'Block SLA overdue' },
+  { key: 'blockOnUnpinnedActions', label: 'Block unpinned GHA' },
+  { key: 'blockOnEolBaseImages', label: 'Block EOL base images' },
+  { key: 'ignoreDevDependencies', label: 'Ignore dev deps' },
+  { key: 'respectValidWaivers', label: 'Respect valid waivers' },
+];
+
 /** Persona-native decision panels (Dev upgrade planner, SecEng gate/quadrant, Architect posture, PO go/no-go). */
-export function PersonaInsightsPanel({ role, findings, triageNotes }: Props) {
+export function PersonaInsightsPanel({
+  role,
+  findings,
+  triageNotes,
+  policyConfig,
+  onUpdatePolicyConfig,
+}: Props) {
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [policyError, setPolicyError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const plan = useMemo(() => buildUpgradePlan(findings), [findings]);
-  const policy = useMemo(() => evaluatePolicy(findings, triageNotes), [findings, triageNotes]);
+  const policy = useMemo(
+    () => evaluatePolicy(findings, triageNotes, policyConfig),
+    [findings, triageNotes, policyConfig]
+  );
   const quadrant = useMemo(() => {
     const q = { urgent: 0, scheduled: 0, watch: 0, low: 0 };
     for (const f of findings) {
@@ -48,8 +94,31 @@ export function PersonaInsightsPanel({ role, findings, triageNotes }: Props) {
   if (role === 'manager' || findings.length === 0) return null;
   const st = STATUS_STYLE[policy.status];
   const Icon = st.icon;
-
   const card = 'rounded-lg border border-border bg-card p-4 space-y-3';
+
+  const updateField = <K extends keyof PolicyConfig>(key: K, value: PolicyConfig[K]) => {
+    setPolicyError('');
+    onUpdatePolicyConfig(parsePolicyConfig({ ...policyConfig, [key]: value }));
+  };
+
+  const handleImportPolicyFile = async (file: File | undefined) => {
+    if (!file) return;
+    setPolicyError('');
+    if (file.size > MAX_POLICY_FILE_BYTES) {
+      setPolicyError('Policy file exceeds 64 KB limit.');
+      return;
+    }
+    try {
+      const parsed = safeJsonParse(await file.text());
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setPolicyError('Invalid policy JSON: expected an object.');
+        return;
+      }
+      onUpdatePolicyConfig(parsePolicyConfig(parsed));
+    } catch {
+      setPolicyError('Could not parse policy JSON file.');
+    }
+  };
 
   return (
     <section aria-label="Persona insights" className="grid gap-4 md:grid-cols-2" data-testid="persona-insights">
@@ -61,11 +130,21 @@ export function PersonaInsightsPanel({ role, findings, triageNotes }: Props) {
             </h3>
             <div className="flex gap-2">
               {role === 'dev' && (
-                <Button size="sm" variant="outline" onClick={() => triggerDownload(buildUpgradeCommands(plan), 'vulnlens-upgrade.sh', 'text/x-shellscript')}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    triggerDownload(buildUpgradeCommands(plan), 'vulnlens-upgrade.sh', 'text/x-shellscript')
+                  }
+                >
                   <Download className="h-3.5 w-3.5 mr-1" /> Commands
                 </Button>
               )}
-              <Button size="sm" variant="outline" onClick={() => triggerDownload(buildTicketCsv(plan), 'vulnlens-tickets.csv', 'text/csv')}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => triggerDownload(buildTicketCsv(plan), 'vulnlens-tickets.csv', 'text/csv')}
+              >
                 <Download className="h-3.5 w-3.5 mr-1" /> Ticket CSV
               </Button>
             </div>
@@ -88,13 +167,154 @@ export function PersonaInsightsPanel({ role, findings, triageNotes }: Props) {
 
       {(role === 'seceng' || role === 'po' || role === 'architect') && (
         <div className={card}>
-          <h3 className={cn('text-sm font-semibold flex items-center gap-1.5', st.cls)}>
-            <Icon className="h-4 w-4" /> {role === 'po' ? 'Release Go / No-Go' : 'Policy Gate'}: {st.label}
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className={cn('text-sm font-semibold flex items-center gap-1.5', st.cls)}>
+              <Icon className="h-4 w-4" /> {role === 'po' ? 'Release Go / No-Go' : 'Policy Gate'}: {st.label}
+            </h3>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setEditorOpen((v) => !v)}
+                aria-expanded={editorOpen}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 mr-1" />
+                {editorOpen ? 'Hide Gate' : 'Configure Gate'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  triggerDownload(
+                    JSON.stringify(policyConfig, null, 2) + '\n',
+                    '.vulnlens-policy.json',
+                    'application/json;charset=utf-8'
+                  )
+                }
+                title="Export .vulnlens-policy.json for CI"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="sr-only">Export policy JSON</span>
+              </Button>
+            </div>
+          </div>
+
           <p className="text-xs text-muted-foreground">
             {policy.policyName} · {policy.evaluatedFindings} evaluated · {policy.waivedFindings} waived ·{' '}
             {policy.expiredWaivers} expired waiver(s)
           </p>
+
+          {editorOpen && (
+            <div
+              className="rounded-md border border-border bg-muted/30 p-3 space-y-3 text-xs"
+              data-testid="policy-gate-editor"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="space-y-1 sm:col-span-1">
+                  <label htmlFor="policy-name" className="text-[11px] text-muted-foreground">
+                    Policy Name
+                  </label>
+                  <Input
+                    id="policy-name"
+                    value={policyConfig.name}
+                    onChange={(e) => updateField('name', e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="policy-max-cvss" className="text-[11px] text-muted-foreground">
+                    Max CVSS (0–10)
+                  </label>
+                  <Input
+                    id="policy-max-cvss"
+                    type="number"
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    value={policyConfig.maxCvssThreshold}
+                    onChange={(e) => updateField('maxCvssThreshold', Number.parseFloat(e.target.value) || 0)}
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="policy-min-epss" className="text-[11px] text-muted-foreground">
+                    Min EPSS % (0–100)
+                  </label>
+                  <Input
+                    id="policy-min-epss"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(policyConfig.minEpssForGate * 100)}
+                    onChange={(e) =>
+                      updateField('minEpssForGate', (Number.parseFloat(e.target.value) || 0) / 100)
+                    }
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {POLICY_TOGGLES.map((t) => (
+                  <label key={t.key} className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={policyConfig[t.key]}
+                      onChange={(e) => updateField(t.key, e.target.checked)}
+                      className="rounded border-border"
+                    />
+                    <span>{t.label}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/60">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    aria-label="Import .vulnlens-policy.json"
+                    onChange={(e) => {
+                      void handleImportPolicyFile(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload className="h-3.5 w-3.5 mr-1" /> Import JSON
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setPolicyError('');
+                      onUpdatePolicyConfig(DEFAULT_POLICY);
+                    }}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 mr-1" /> Reset
+                  </Button>
+                </div>
+                <span className="text-[11px] text-muted-foreground">Saved in IndexedDB</span>
+              </div>
+
+              {policyError && (
+                <div className="text-[11px] text-red-600 dark:text-red-400" role="alert">
+                  {policyError}
+                </div>
+              )}
+            </div>
+          )}
+
           <ul className="space-y-1 max-h-40 overflow-y-auto text-xs">
             {policy.violations.slice(0, 10).map((v) => (
               <li key={`${v.rule}-${v.findingId}`}>

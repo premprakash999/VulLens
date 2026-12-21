@@ -168,6 +168,8 @@ export default function App() {
                   radarLastSyncedAt={ws.radarLastSyncedAt}
                   radarStatuses={ws.radarStatuses}
                   alertCvssThreshold={ws.alertCvssThreshold}
+                  policyConfig={ws.policyConfig}
+                  onUpdatePolicyConfig={ws.setPolicyConfig}
                   browserNotificationsEnabled={ws.browserNotificationsEnabled}
                   onChangeAlertCvssThreshold={ws.setAlertCvssThreshold}
                   onToggleBrowserNotifications={() => void ws.handleToggleBrowserNotifications()}

@@ -191,11 +191,19 @@ test.describe('VulnLens End-to-End Workflows', () => {
     await expect(insights).toBeVisible();
     await expect(insights.getByText('Upgrade Planner')).toBeVisible();
 
-    // Security Eng: Policy Gate + Risk Quadrant + EPSS provenance label
+    // Security Eng: Policy Gate + Editor + Risk Quadrant + EPSS provenance label
     await page.getByRole('button', { name: /^Security Eng$/i }).first().click();
     await expect(insights.getByText(/Policy Gate:/i)).toBeVisible();
     await expect(insights.getByText(/Risk Quadrant/i)).toBeVisible();
     await expect(page.getByText(/EPSS ~?\d+% \((live|est\.)\)/i).first()).toBeVisible();
+
+    await insights.getByRole('button', { name: /Configure Gate/i }).click();
+    const editor = insights.getByTestId('policy-gate-editor');
+    await expect(editor).toBeVisible();
+    await editor.getByLabel('Policy Name').fill('Release Gate v2');
+    await expect(insights.getByText(/Release Gate v2/)).toBeVisible();
+    await editor.getByRole('button', { name: /Reset/i }).click();
+    await expect(insights.getByText(/VulnLens Default Release Gate/)).toBeVisible();
 
     // Architect: Estate Posture by Ecosystem
     await page.getByRole('button', { name: /^Architect$/i }).first().click();

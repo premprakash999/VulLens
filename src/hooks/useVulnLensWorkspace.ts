@@ -23,6 +23,7 @@ import {
 } from '@/src/lib/network-guard';
 import { matchBundledAdvisories, packageKey, queryVulnerabilitiesForPackages } from '@/src/lib/osv-client';
 import { parseCisaKevJson } from '@/src/lib/parsers';
+import { DEFAULT_POLICY, parsePolicyConfig } from '@/src/lib/policy-engine';
 import { sanitizeImportedWorkspace } from '@/src/lib/sanitize';
 import {
   type LiveGlobalSearchResult,
@@ -39,6 +40,7 @@ import type {
   IntelligenceSource,
   NetworkMode,
   ParsedPackage,
+  PolicyConfig,
   RadarVulnerability,
   RefreshIntervalMinutes,
   ServiceNowVitRecord,
@@ -62,6 +64,7 @@ export function useVulnLensWorkspace() {
   const [userRole, setUserRole] = useState<UserRole>('dev');
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const [alertCvssThreshold, setAlertCvssThreshold] = useState<number>(8.0);
+  const [policyConfig, setPolicyConfig] = useState<PolicyConfig>(DEFAULT_POLICY);
   const [browserNotificationsEnabled, setBrowserNotificationsEnabled] = useState<boolean>(false);
 
   const [networkMode, setNetworkMode] = useState<NetworkMode>('LIVE_OSV');
@@ -448,6 +451,7 @@ export function useVulnLensWorkspace() {
       setBrowserNotificationsEnabled(initialNotifs);
 
       if (saved) {
+        if (saved.policyConfig) setPolicyConfig(parsePolicyConfig(saved.policyConfig));
         setDocuments(saved.documents || []);
         setPackages(saved.packages || []);
         setVitRecords(saved.vitRecords || []);
@@ -522,6 +526,7 @@ export function useVulnLensWorkspace() {
         refreshIntervalMinutes,
         activeProfileId,
         customProfiles,
+        policyConfig,
         documents,
         packages,
         vitRecords,
@@ -544,6 +549,7 @@ export function useVulnLensWorkspace() {
     refreshIntervalMinutes,
     activeProfileId,
     customProfiles,
+    policyConfig,
     documents,
     packages,
     vitRecords,
@@ -802,6 +808,7 @@ export function useVulnLensWorkspace() {
       refreshIntervalMinutes,
       activeProfileId,
       customProfiles,
+      policyConfig,
       documents,
       packages,
       vitRecords,
@@ -822,6 +829,7 @@ export function useVulnLensWorkspace() {
     intelligenceSource,
     networkMode,
     packages,
+    policyConfig,
     refreshIntervalMinutes,
     themeMode,
     triageNotes,
@@ -847,6 +855,7 @@ export function useVulnLensWorkspace() {
       }
       if (parsed.customProfiles) setCustomProfiles(parsed.customProfiles);
       if (parsed.activeProfileId) setActiveProfileId(parsed.activeProfileId);
+      if (parsed.policyConfig) setPolicyConfig(parsed.policyConfig);
       parsedBundleCacheRef.current.clear();
       setDocuments(parsed.documents || []);
       setPackages(parsed.packages || []);
@@ -883,6 +892,7 @@ export function useVulnLensWorkspace() {
     setCustomKevCatalog(null);
     setCustomProfiles([]);
     setActiveProfileId('profile-all');
+    setPolicyConfig(DEFAULT_POLICY);
     setBannerMessage({
       tone: 'info',
       text: 'All local IndexedDB stores, radar caches, OSV caches, and triage notes have been wiped.',
@@ -950,6 +960,8 @@ export function useVulnLensWorkspace() {
     handleToggleTheme,
     alertCvssThreshold,
     setAlertCvssThreshold,
+    policyConfig,
+    setPolicyConfig,
     browserNotificationsEnabled,
     networkMode,
     intelligenceSource,
