@@ -650,7 +650,15 @@ export function buildCycloneDxSbomVexPayload(
         : `Review advisory and remediate ${f.packageName}.`,
       analysis: {
         state: vexStateMap[note?.status || 'OPEN'] || 'exploitable',
-        detail: note?.note || `Lifecycle: ${f.lifecycleState}`,
+        ...(note?.vexJustification ? { justification: note.vexJustification } : {}),
+        ...(note?.status === 'ACCEPTED_RISK' ? { response: ['will_not_fix'] } : {}),
+        detail:
+          [
+            note?.note || `Lifecycle: ${f.lifecycleState}`,
+            note?.waiverExpiresAt ? `Waiver expires: ${note.waiverExpiresAt}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
       },
       affects: [{ ref: purl }],
     };

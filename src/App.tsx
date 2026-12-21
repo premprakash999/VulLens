@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { HomeLandingView } from '@/src/components/HomeLandingView';

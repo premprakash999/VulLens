@@ -30,11 +30,11 @@ jobs:
           targets: wasm32-unknown-unknown
 
       - name: Install wasm-pack
-        uses: jetli/wasm-pack-action@0d096b08b4e5a7de8c28de67e11e945404e9eefa # v0.4.0
+        run: curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh
 
       - name: Run Rust unit tests
         working-directory: rust-engine
-        run: cargo test
+        run: cargo test --locked
 
       - name: Compile Rust engine to WebAssembly
         working-directory: rust-engine

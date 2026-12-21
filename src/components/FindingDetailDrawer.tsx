@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -39,6 +39,7 @@ import type {
   RadarVulnerability,
   TriageNote,
   TriageStatus,
+  VexJustification,
 } from '@/src/types/vulnlens';
 import { cn } from '@/src/lib/utils';
 
@@ -97,6 +98,8 @@ export function FindingDetailDrawer({
   const [status, setStatus] = useState<TriageStatus>('OPEN');
   const [owner, setOwner] = useState('');
   const [noteText, setNoteText] = useState('');
+  const [vexJustification, setVexJustification] = useState<VexJustification | ''>('');
+  const [waiverExpiresAt, setWaiverExpiresAt] = useState('');
   const [savedToast, setSavedToast] = useState(false);
 
   useEffect(() => {
@@ -107,6 +110,8 @@ export function FindingDetailDrawer({
         (isCorrelatedFinding(finding) ? finding.vitRecord?.assignmentGroup || '' : '')
     );
     setNoteText(triageNote?.note || '');
+    setVexJustification(triageNote?.vexJustification || '');
+    setWaiverExpiresAt(triageNote?.waiverExpiresAt || '');
     setSavedToast(false);
   }, [finding, triageNote]);
 
@@ -151,6 +156,14 @@ export function FindingDetailDrawer({
       status,
       owner: owner.trim() || undefined,
       note: noteText.trim(),
+      vexJustification:
+        (status === 'FALSE_POSITIVE' || status === 'ACCEPTED_RISK') && vexJustification
+          ? vexJustification
+          : undefined,
+      waiverExpiresAt:
+        status === 'ACCEPTED_RISK' && /^\d{4}-\d{2}-\d{2}$/.test(waiverExpiresAt)
+          ? waiverExpiresAt
+          : undefined,
       updatedAt: new Date().toISOString(),
     });
     setSavedToast(true);
@@ -608,6 +621,53 @@ export function FindingDetailDrawer({
                 />
               </div>
             </div>
+
+            {(status === 'FALSE_POSITIVE' || status === 'ACCEPTED_RISK') && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] text-muted-foreground">
+                    CycloneDX VEX Justification
+                  </label>
+                  <Select
+                    value={vexJustification || '__none__'}
+                    onValueChange={(v) =>
+                      setVexJustification(v === '__none__' ? '' : (v as VexJustification))
+                    }
+                  >
+                    <SelectTrigger aria-label="CycloneDX VEX Justification">
+                      <SelectValue placeholder="Optional VEX justification" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">None</SelectItem>
+                      <SelectItem value="code_not_present">Code not present</SelectItem>
+                      <SelectItem value="code_not_reachable">Code not reachable</SelectItem>
+                      <SelectItem value="requires_configuration">Requires configuration</SelectItem>
+                      <SelectItem value="requires_dependency">Requires dependency</SelectItem>
+                      <SelectItem value="requires_environment">Requires environment</SelectItem>
+                      <SelectItem value="protected_by_compiler">Protected by compiler</SelectItem>
+                      <SelectItem value="protected_at_runtime">Protected at runtime</SelectItem>
+                      <SelectItem value="protected_at_perimeter">Protected at perimeter</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {status === 'ACCEPTED_RISK' && (
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="waiver-expires-at"
+                      className="text-[11px] text-muted-foreground"
+                    >
+                      Waiver Expiry Date (Policy Gate)
+                    </label>
+                    <Input
+                      id="waiver-expires-at"
+                      type="date"
+                      value={waiverExpiresAt}
+                      onChange={(e) => setWaiverExpiresAt(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1">
               <label className="text-[11px] text-muted-foreground">
