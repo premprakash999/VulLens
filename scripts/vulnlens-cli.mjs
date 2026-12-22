@@ -29,6 +29,7 @@ import { setNetworkModeGuard } from '@/src/lib/network-guard';
 import { matchBundledAdvisories, packageKey, queryVulnerabilitiesForPackages } from '@/src/lib/osv-client';
 import { DEFAULT_POLICY, evaluatePolicy, parsePolicyConfig } from '@/src/lib/policy-engine';
 import { safeJsonParse, sanitizeTriageNotesMap } from '@/src/lib/sanitize';
+import { WORKSPACE_SCHEMA_VERSION } from '@/src/lib/indexeddb';
 import { buildUpgradeCommands, buildUpgradePlan } from '@/src/lib/upgrade-planner';
 
 const argv = process.argv.slice(2);
@@ -205,7 +206,7 @@ async function main() {
   const outWorkspace = opt('--out-workspace');
   if (outWorkspace) {
     const snapshot = {
-      version: '2.2.0',
+      version: WORKSPACE_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
       workspaceName: `VulnLens CI Scan (${label})`,
       networkMode: mode,

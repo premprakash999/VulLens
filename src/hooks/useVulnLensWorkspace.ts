@@ -12,7 +12,11 @@ import { exportWorkspaceSnapshot } from '@/src/lib/exporters';
 import { clearGitHubScanCache, scanPublicGitHubRepo } from '@/src/lib/github-scanner';
 import {
   broadcastWorkspaceSync,
+  getStorageHeadroom,
+  isQuotaExceededError,
   loadWorkspaceFromDb,
+  loadWorkspaceRecordFromDb,
+  requestPersistentStorage,
   saveTriageNoteToDb,
   saveWorkspaceToDb,
   subscribeWorkspaceSync,
@@ -28,7 +32,7 @@ import {
 import { matchBundledAdvisories, packageKey, queryVulnerabilitiesForPackages } from '@/src/lib/osv-client';
 import { parseCisaKevJson } from '@/src/lib/parsers';
 import { DEFAULT_POLICY, parsePolicyConfig } from '@/src/lib/policy-engine';
-import { generateSafeId, sanitizeImportedWorkspace } from '@/src/lib/sanitize';
+import { generateSafeId, sanitizeErrorMessage, sanitizeImportedWorkspace } from '@/src/lib/sanitize';
 import {
   type LiveGlobalSearchResult,
   searchGlobalThreatsLive,
@@ -61,6 +65,20 @@ export type ActiveScreen = 'home' | 'repo' | 'radar' | 'advisor' | 'fixes' | 'se
 export interface BannerMessage {
   readonly tone: 'info' | 'warning' | 'success';
   readonly text: string;
+}
+
+/** Sticky, non-dismissable notice shown while local saving is failing or paused. */
+export interface PersistenceIssue {
+  readonly kind: 'save-failed' | 'quota' | 'paused';
+  readonly text: string;
+}
+
+/** Fraction of the origin storage quota at which we warn once per session. */
+const STORAGE_WARN_FRACTION = 0.9;
+
+function isExpectedCancellation(reason: unknown): boolean {
+  const name = (reason as { name?: unknown } | null)?.name;
+  return name === 'AbortError' || name === 'AirGapBlockedError';
 }
 
 export function useVulnLensWorkspace() {
@@ -101,6 +119,7 @@ export function useVulnLensWorkspace() {
   const [bannerMessage, setBannerMessage] = useState<BannerMessage | null>(null);
   const [blockedAuditCount, setBlockedAuditCount] = useState(0);
   const [hydrated, setHydrated] = useState(false);
+  const [persistenceIssue, setPersistenceIssue] = useState<PersistenceIssue | null>(null);
 
   // Concurrency guards & parse memoization (prevents stale-write races & redundant re-parsing)
   const correlationGenRef = useRef(0);
@@ -114,6 +133,53 @@ export function useVulnLensWorkspace() {
   const tabIdRef = useRef<string>(generateSafeId('tab'));
   const workspaceRevisionRef = useRef<number>(0);
   const skipNextSaveRef = useRef<boolean>(false);
+  // Set when stored data could not be read or was written by a newer version: all writes from
+  // this tab are paused so that data is never overwritten with an empty / downgraded workspace.
+  const persistenceBlockedRef = useRef<boolean>(false);
+  const saveErrorActiveRef = useRef<boolean>(false);
+  const persistRequestedRef = useRef<boolean>(false);
+  const storageWarnedRef = useRef<boolean>(false);
+
+  const reportStorageError = useCallback((err: unknown) => {
+    const quota = isQuotaExceededError(err);
+    saveErrorActiveRef.current = true;
+    setPersistenceIssue({
+      kind: quota ? 'quota' : 'save-failed',
+      text: quota
+        ? 'Browser storage is full — your latest changes are NOT saved locally. Export the workspace (.json) now, then remove large documents or wipe caches in Settings.'
+        : `Local save failed — your latest changes are NOT saved (${sanitizeErrorMessage(
+            err instanceof Error ? err.message : undefined
+          )}). Export the workspace (.json) to keep a copy.`,
+    });
+  }, []);
+
+  const handleSaveSucceeded = useCallback((hasDocuments: boolean) => {
+    if (saveErrorActiveRef.current) {
+      saveErrorActiveRef.current = false;
+      setPersistenceIssue(null);
+      setBannerMessage({ tone: 'success', text: 'Local saving has recovered — workspace saved.' });
+    }
+    if (hasDocuments && !persistRequestedRef.current) {
+      persistRequestedRef.current = true;
+      void requestPersistentStorage();
+    }
+    if (!storageWarnedRef.current) {
+      void getStorageHeadroom().then((headroom) => {
+        if (
+          storageWarnedRef.current ||
+          headroom?.usedFraction == null ||
+          headroom.usedFraction < STORAGE_WARN_FRACTION
+        ) {
+          return;
+        }
+        storageWarnedRef.current = true;
+        setBannerMessage({
+          tone: 'warning',
+          text: `Browser storage for VulnLens is ${Math.round(headroom.usedFraction * 100)}% full. Export your workspace and remove unused documents to avoid failed saves.`,
+        });
+      });
+    }
+  }, []);
 
   const allProfiles = useMemo(
     () => [...DEFAULT_TECH_STACK_PROFILES, ...customProfiles],
@@ -420,6 +486,43 @@ export function useVulnLensWorkspace() {
     [alertCvssThreshold, browserNotificationsEnabled, maybeSendBrowserNotification]
   );
 
+  /**
+   * Replaces this tab's in-memory workspace with a snapshot another tab just saved.
+   * Applies settings as well as data: otherwise this tab's next save would silently write its
+   * stale settings back (e.g. undo an Air-Gap switch made in the other tab).
+   */
+  const applySyncedSnapshot = useCallback((latest: WorkspaceSnapshot, fallbackRevision: number) => {
+    workspaceRevisionRef.current = latest.revision ?? fallbackRevision;
+    skipNextSaveRef.current = true;
+    // Any in-flight correlation was computed from the data we are about to replace.
+    correlationAbortRef.current?.abort();
+    correlationGenRef.current++;
+    parsedBundleCacheRef.current.clear();
+    if (latest.networkMode === 'AIR_GAPPED') githubAbortRef.current?.abort();
+    setNetworkMode(latest.networkMode);
+    setNetworkModeGuard(latest.networkMode);
+    if (latest.userRole) setUserRole(latest.userRole);
+    if (latest.themeMode) setThemeMode(latest.themeMode);
+    if (latest.alertCvssThreshold !== undefined) setAlertCvssThreshold(latest.alertCvssThreshold);
+    if (latest.browserNotificationsEnabled !== undefined) {
+      setBrowserNotificationsEnabled(latest.browserNotificationsEnabled);
+    }
+    if (latest.intelligenceSource) setIntelligenceSource(latest.intelligenceSource);
+    if (latest.refreshIntervalMinutes !== undefined) {
+      setRefreshIntervalMinutes(latest.refreshIntervalMinutes);
+    }
+    setCustomProfiles(latest.customProfiles || []);
+    setActiveProfileId(latest.activeProfileId || 'profile-all');
+    setPolicyConfig(latest.policyConfig ? parsePolicyConfig(latest.policyConfig) : DEFAULT_POLICY);
+    setDocuments(latest.documents || []);
+    setPackages(latest.packages || []);
+    setVitRecords(latest.vitRecords || []);
+    setArtifactRecords(latest.artifactRecords || []);
+    setFindings(latest.findings || []);
+    setTriageNotes(latest.triageNotes || {});
+    setCustomKevCatalog(latest.customKevCatalog || null);
+  }, []);
+
   // Mount lifecycle: Air-Gap guard, Rust/WASM bridge, IndexedDB hydration (with isMounted cleanup)
   useEffect(() => {
     let isMounted = true;
@@ -434,7 +537,7 @@ export function useVulnLensWorkspace() {
     });
 
     const unsubSync = subscribeWorkspaceSync(tabIdRef.current, (event) => {
-      if (!isMounted) return;
+      if (!isMounted || persistenceBlockedRef.current) return;
       if (event.type === 'WORKSPACE_WIPED') {
         workspaceRevisionRef.current = 0;
         skipNextSaveRef.current = true;
@@ -456,16 +559,7 @@ export function useVulnLensWorkspace() {
       if (event.revision <= workspaceRevisionRef.current) return;
       void loadWorkspaceFromDb().then((latest) => {
         if (!isMounted || !latest) return;
-        workspaceRevisionRef.current = latest.revision ?? event.revision;
-        skipNextSaveRef.current = true;
-        setDocuments(latest.documents || []);
-        setPackages(latest.packages || []);
-        setVitRecords(latest.vitRecords || []);
-        setArtifactRecords(latest.artifactRecords || []);
-        setFindings(latest.findings || []);
-        setTriageNotes(latest.triageNotes || {});
-        setCustomKevCatalog(latest.customKevCatalog || null);
-        if (latest.policyConfig) setPolicyConfig(parsePolicyConfig(latest.policyConfig));
+        applySyncedSnapshot(latest, event.revision);
         setBannerMessage({
           tone: 'info',
           text: 'Synced latest workspace updates from another browser tab.',
@@ -473,8 +567,22 @@ export function useVulnLensWorkspace() {
       });
     });
 
-    void loadWorkspaceFromDb().then((saved) => {
+    void loadWorkspaceRecordFromDb().then((loadResult) => {
       if (!isMounted) return;
+      const saved = loadResult.status === 'ok' ? loadResult.snapshot : null;
+      if (loadResult.status === 'too-new') {
+        persistenceBlockedRef.current = true;
+        setPersistenceIssue({
+          kind: 'paused',
+          text: `Your saved workspace was written by a newer VulnLens version (v${loadResult.storedVersion}). Saving is paused in this tab so that data is not overwritten — reload to get the latest version.`,
+        });
+      } else if (loadResult.status === 'error') {
+        persistenceBlockedRef.current = true;
+        setPersistenceIssue({
+          kind: 'paused',
+          text: `Your saved workspace could not be read (${sanitizeErrorMessage(loadResult.reason)}). Saving is paused in this tab so stored data is not overwritten — reload to retry, or Export to keep a copy of this session.`,
+        });
+      }
       const initialMode: NetworkMode = saved?.networkMode || 'LIVE_OSV';
       const initialSource: IntelligenceSource = saved?.intelligenceSource || 'UNIFIED';
       const initialInterval: RefreshIntervalMinutes = saved?.refreshIntervalMinutes ?? 5;
@@ -563,6 +671,7 @@ export function useVulnLensWorkspace() {
       skipNextSaveRef.current = false;
       return;
     }
+    if (persistenceBlockedRef.current) return;
     const handle = window.setTimeout(() => {
       const snapshot: WorkspaceSnapshot = {
         version: WORKSPACE_SCHEMA_VERSION,
@@ -595,21 +704,12 @@ export function useVulnLensWorkspace() {
             tabId: tabIdRef.current,
             revision: nextRev,
           });
+          handleSaveSucceeded(documents.length > 0);
         })
         .catch((err) => {
           if (err instanceof WorkspaceConflictError) {
             void loadWorkspaceFromDb().then((latest) => {
-              if (!latest) return;
-              workspaceRevisionRef.current = latest.revision ?? err.currentRevision;
-              skipNextSaveRef.current = true;
-              setDocuments(latest.documents || []);
-              setPackages(latest.packages || []);
-              setVitRecords(latest.vitRecords || []);
-              setArtifactRecords(latest.artifactRecords || []);
-              setFindings(latest.findings || []);
-              setTriageNotes(latest.triageNotes || {});
-              setCustomKevCatalog(latest.customKevCatalog || null);
-              if (latest.policyConfig) setPolicyConfig(parsePolicyConfig(latest.policyConfig));
+              if (latest) applySyncedSnapshot(latest, err.currentRevision);
             });
             setBannerMessage({
               tone: 'warning',
@@ -617,15 +717,8 @@ export function useVulnLensWorkspace() {
             });
             return;
           }
-          const isQuota =
-            err instanceof DOMException &&
-            (err.name === 'QuotaExceededError' || err.code === 22);
-          setBannerMessage({
-            tone: 'warning',
-            text: isQuota
-              ? 'Browser storage is full — changes could not be saved locally. Export your workspace JSON or remove large documents.'
-              : 'Could not persist workspace to browser IndexedDB. Export a JSON backup to avoid losing changes.',
-          });
+          // Sticky notice (not a dismissable banner) until a later save succeeds.
+          reportStorageError(err);
         });
     }, 300);
     return () => window.clearTimeout(handle);
@@ -648,7 +741,27 @@ export function useVulnLensWorkspace() {
     findings,
     triageNotes,
     customKevCatalog,
+    handleSaveSucceeded,
+    reportStorageError,
+    applySyncedSnapshot,
   ]);
+
+  // Surface otherwise-silent background failures (expected cancellations are ignored).
+  useEffect(() => {
+    const onUnhandled = (event: PromiseRejectionEvent) => {
+      if (isExpectedCancellation(event.reason)) {
+        event.preventDefault();
+        return;
+      }
+      const message = event.reason instanceof Error ? event.reason.message : undefined;
+      setBannerMessage({
+        tone: 'warning',
+        text: `A background task failed: ${sanitizeErrorMessage(message)}`,
+      });
+    };
+    window.addEventListener('unhandledrejection', onUnhandled);
+    return () => window.removeEventListener('unhandledrejection', onUnhandled);
+  }, []);
 
   const rebuildFromDocuments = useCallback(
     async (
@@ -880,15 +993,14 @@ export function useVulnLensWorkspace() {
     [refreshRadarFeed]
   );
 
-  const handleSaveTriageNote = useCallback((note: TriageNote) => {
-    setTriageNotes((prev) => ({ ...prev, [note.findingId]: note }));
-    void saveTriageNoteToDb(note).catch(() => {
-      setBannerMessage({
-        tone: 'warning',
-        text: 'Could not save triage note to browser IndexedDB (storage may be full or restricted).',
-      });
-    });
-  }, []);
+  const handleSaveTriageNote = useCallback(
+    (note: TriageNote) => {
+      setTriageNotes((prev) => ({ ...prev, [note.findingId]: note }));
+      if (persistenceBlockedRef.current) return;
+      void saveTriageNoteToDb(note).catch(reportStorageError);
+    },
+    [reportStorageError]
+  );
 
   const handleExportWorkspace = useCallback(() => {
     exportWorkspaceSnapshot({
@@ -980,6 +1092,11 @@ export function useVulnLensWorkspace() {
     clearGitHubScanCache();
     await wipeAllLocalStorage();
     workspaceRevisionRef.current = 0;
+    // Storage is empty now, so an explicit wipe also ends any "saving paused / failed" state
+    // (the user chose to discard that data).
+    persistenceBlockedRef.current = false;
+    saveErrorActiveRef.current = false;
+    setPersistenceIssue(null);
     broadcastWorkspaceSync({ type: 'WORKSPACE_WIPED', tabId: tabIdRef.current, revision: 0 });
     setDocuments([]);
     setPackages([]);
@@ -1087,6 +1204,7 @@ export function useVulnLensWorkspace() {
     scanStatusText,
     bannerMessage,
     setBannerMessage,
+    persistenceIssue,
     blockedAuditCount,
     runCorrelation,
     rebuildFromDocuments,

@@ -47,8 +47,9 @@ git checkout main
 git pull origin main
 git checkout -b feat/your-change-name
 
-# Install dependencies
-npm install
+# Install dependencies exactly as pinned in package-lock.json (CI uses the same command)
+npm ci
+# Changing dependencies? Use `npm install <pkg>` and commit the updated package-lock.json.
 
 # Run development server
 npm run dev

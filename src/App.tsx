@@ -102,6 +102,24 @@ export default function App() {
 
           <main className="flex-1 w-full">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+              {ws.persistenceIssue && (
+                <div
+                  role="alert"
+                  data-testid="persistence-issue"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/30 px-4 py-2.5 text-xs text-rose-800 dark:text-rose-200"
+                >
+                  <span className="font-medium">{ws.persistenceIssue.text}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={ws.handleExportWorkspace}
+                    className="shrink-0"
+                  >
+                    Export workspace (.json)
+                  </Button>
+                </div>
+              )}
               {ws.bannerMessage && (
                 <div
                   role="status"

@@ -138,6 +138,29 @@ export function safeJsonParse(content: string): unknown {
   return JSON.parse(content, (key, value) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
 }
 
+const MAX_WORKSPACE_DOCUMENTS = 200;
+
+/** Keeps only structurally valid ingested documents (non-empty string id / filename, string rawContent). */
+function sanitizeIngestedDocuments(raw: unknown[]): WorkspaceSnapshot['documents'] {
+  const out: WorkspaceSnapshot['documents'] = [];
+  for (const d of raw) {
+    if (out.length >= MAX_WORKSPACE_DOCUMENTS) break;
+    if (!d || typeof d !== 'object' || Array.isArray(d)) continue;
+    const doc = d as Record<string, unknown>;
+    if (
+      typeof doc.id !== 'string' ||
+      !doc.id ||
+      typeof doc.filename !== 'string' ||
+      !doc.filename ||
+      typeof doc.rawContent !== 'string'
+    ) {
+      continue;
+    }
+    out.push(doc as unknown as WorkspaceSnapshot['documents'][number]);
+  }
+  return out;
+}
+
 export function sanitizeImportedWorkspace(content: string): Partial<WorkspaceSnapshot> {
   if (new Blob([content]).size > MAX_LOCAL_FILE_BYTES) {
     throw new Error('Workspace file exceeds the 15 MB local import limit.');
@@ -200,7 +223,7 @@ export function sanitizeImportedWorkspace(content: string): Partial<WorkspaceSna
       parsed.policyConfig && typeof parsed.policyConfig === 'object'
         ? parsePolicyConfig(parsed.policyConfig)
         : undefined,
-    documents: (parsed.documents as WorkspaceSnapshot['documents']).slice(0, 200),
+    documents: sanitizeIngestedDocuments(parsed.documents as unknown[]),
     packages: Array.isArray(parsed.packages)
       ? (parsed.packages as WorkspaceSnapshot['packages']).slice(0, 10_000)
       : [],
