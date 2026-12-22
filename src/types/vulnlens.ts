@@ -407,6 +407,7 @@ export interface PolicyEvaluationResult {
 
 export interface WorkspaceSnapshot {
   version: string;
+  revision?: number;
   exportedAt: string;
   workspaceName: string;
   networkMode: NetworkMode;

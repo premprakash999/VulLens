@@ -24,7 +24,7 @@ interface ThreatRadarPageProps {
   readonly intelligenceSource: IntelligenceSource;
   readonly networkMode: NetworkMode;
   readonly refreshIntervalMinutes: RefreshIntervalMinutes;
-  readonly countdownSeconds: number;
+  readonly nextRefreshAt: number | null;
   readonly profiles: TechStackProfile[];
   readonly activeProfileId: string;
   readonly isRadarSyncing: boolean;
@@ -54,7 +54,7 @@ export function ThreatRadarPage({
   intelligenceSource,
   networkMode,
   refreshIntervalMinutes,
-  countdownSeconds,
+  nextRefreshAt,
   profiles,
   activeProfileId,
   isRadarSyncing,
@@ -187,7 +187,7 @@ export function ThreatRadarPage({
         intelligenceSource={intelligenceSource}
         networkMode={networkMode}
         refreshIntervalMinutes={refreshIntervalMinutes}
-        countdownSeconds={countdownSeconds}
+        nextRefreshAt={nextRefreshAt}
         profiles={profiles}
         activeProfileId={activeProfileId}
         isRadarSyncing={isRadarSyncing}

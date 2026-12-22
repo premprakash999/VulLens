@@ -76,7 +76,7 @@ export default function App() {
             themeMode={ws.themeMode}
             networkMode={ws.networkMode}
             refreshIntervalMinutes={ws.refreshIntervalMinutes}
-            countdownSeconds={ws.countdownSeconds}
+            nextRefreshAt={ws.nextRefreshAt}
             isRadarSyncing={ws.isRadarSyncing}
             radarLastSyncedAt={ws.radarLastSyncedAt}
             radarStatuses={ws.radarStatuses}
@@ -194,7 +194,7 @@ export default function App() {
                     intelligenceSource={ws.intelligenceSource}
                     networkMode={ws.networkMode}
                     refreshIntervalMinutes={ws.refreshIntervalMinutes}
-                    countdownSeconds={ws.countdownSeconds}
+                    nextRefreshAt={ws.nextRefreshAt}
                     profiles={ws.allProfiles}
                     activeProfileId={ws.activeProfileId}
                     isRadarSyncing={ws.isRadarSyncing}

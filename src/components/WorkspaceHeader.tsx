@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from '@/src/components/ui/select';
 import type { ActiveScreen } from '@/src/hooks/useVulnLensWorkspace';
-import { formatCountdown } from '@/src/lib/document-service';
+import { CountdownLabel } from '@/src/components/ui/countdown-label';
 import type { SourceFetchStatus } from '@/src/lib/threat-radar';
 import { cn } from '@/src/lib/utils';
 import type {
@@ -43,7 +43,7 @@ interface WorkspaceHeaderProps {
   readonly themeMode: ThemeMode;
   readonly networkMode: NetworkMode;
   readonly refreshIntervalMinutes: RefreshIntervalMinutes;
-  readonly countdownSeconds: number;
+  readonly nextRefreshAt: number | null;
   readonly isRadarSyncing: boolean;
   readonly radarLastSyncedAt: string | null;
   readonly radarStatuses: SourceFetchStatus[];
@@ -109,7 +109,7 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
   themeMode,
   networkMode,
   refreshIntervalMinutes,
-  countdownSeconds,
+  nextRefreshAt,
   isRadarSyncing,
   radarLastSyncedAt,
   radarStatuses,
@@ -432,9 +432,10 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
                     >
                       <RefreshCw className={cn('h-3 w-3', isRadarSyncing && 'animate-spin')} />
                       <span>
-                        {refreshIntervalMinutes > 0
-                          ? formatCountdown(countdownSeconds)
-                          : 'Sync'}
+                        <CountdownLabel
+                          nextRefreshAt={refreshIntervalMinutes > 0 ? nextRefreshAt : null}
+                          fallback="Sync"
+                        />
                       </span>
                     </Button>
                   )}

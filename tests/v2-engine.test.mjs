@@ -13,6 +13,12 @@ import { evaluatePolicy, parsePolicyConfig, DEFAULT_POLICY } from '@/src/lib/pol
 import { buildUpgradePlan, buildTicketCsv } from '@/src/lib/upgrade-planner';
 import { findMatchingRule, SECURE_CODING_RULES } from '@/src/rules';
 import { hydrateFindingsWithLiveEpss } from '@/src/lib/epss-client';
+import {
+  clearScopedWebStorage,
+  migrateAndValidateWorkspaceSnapshot,
+  WORKSPACE_SCHEMA_VERSION,
+  WorkspaceConflictError,
+} from '@/src/lib/indexeddb';
 import { sanitizeImportedWorkspace } from '@/src/lib/sanitize';
 
 describe('CVSS calculator', () => {
@@ -105,5 +111,52 @@ describe('workspace policyConfig import', () => {
     assert.equal(sanitized.policyConfig?.minEpssForGate, 0);
     assert.equal(sanitized.policyConfig?.failOnCisaKev, false);
     assert.equal(({}).polluted, undefined);
+  });
+});
+
+describe('storage safety & schema migration (C3/C5/C6)', () => {
+  it('clears only vulnlens-prefixed keys and preserves sibling apps on shared origins', () => {
+    const store = new Map([
+      ['vulnlens_cache', '1'],
+      ['VulnLens:theme', 'dark'],
+      ['other_app_session', 'keep-me'],
+      ['github_pages_sibling', 'keep-me-too'],
+    ]);
+    const mockStorage = {
+      get length() { return store.size; },
+      key(i) { return [...store.keys()][i] ?? null; },
+      removeItem(k) { store.delete(k); },
+    };
+    clearScopedWebStorage(mockStorage);
+    assert.equal(store.has('vulnlens_cache'), false);
+    assert.equal(store.has('VulnLens:theme'), false);
+    assert.equal(store.get('other_app_session'), 'keep-me');
+    assert.equal(store.get('github_pages_sibling'), 'keep-me-too');
+  });
+
+  it('migrates legacy 2.2.0 snapshots, drops malformed entries, and returns null on corrupt root', () => {
+    assert.equal(migrateAndValidateWorkspaceSnapshot(null), null);
+    assert.equal(migrateAndValidateWorkspaceSnapshot('corrupt'), null);
+    assert.equal(migrateAndValidateWorkspaceSnapshot([]), null);
+
+    const migrated = migrateAndValidateWorkspaceSnapshot({
+      version: '2.2.0',
+      userRole: 'not-a-role',
+      alertCvssThreshold: 99,
+      documents: [{ id: 'd1', filename: 'pom.xml' }, null, { bad: true }],
+      findings: [{ id: 'f1', cveId: 'CVE-2021-44228', packageName: 'log4j' }, 'broken'],
+    });
+    assert.ok(migrated);
+    assert.equal(migrated.version, WORKSPACE_SCHEMA_VERSION);
+    assert.equal(migrated.userRole, 'dev');
+    assert.equal(migrated.alertCvssThreshold, 8.0);
+    assert.equal(migrated.documents.length, 1);
+    assert.equal(migrated.findings.length, 1);
+  });
+
+  it('constructs WorkspaceConflictError with currentRevision', () => {
+    const err = new WorkspaceConflictError(7);
+    assert.equal(err.currentRevision, 7);
+    assert.equal(err.name, 'WorkspaceConflictError');
   });
 });

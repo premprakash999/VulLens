@@ -30,7 +30,7 @@ import {
   SelectValue,
 } from '@/src/components/ui/select';
 import { TablePagination } from '@/src/components/ui/table-pagination';
-import { formatCountdown } from '@/src/lib/document-service';
+import { CountdownLabel } from '@/src/components/ui/countdown-label';
 import type { LiveGlobalSearchResult, SourceFetchStatus } from '@/src/lib/threat-radar';
 import { cn } from '@/src/lib/utils';
 import type {
@@ -81,7 +81,7 @@ interface GlobalThreatRadarPanelProps {
   readonly intelligenceSource: IntelligenceSource;
   readonly networkMode: NetworkMode;
   readonly refreshIntervalMinutes: RefreshIntervalMinutes;
-  readonly countdownSeconds: number;
+  readonly nextRefreshAt: number | null;
   readonly profiles: TechStackProfile[];
   readonly activeProfileId: string;
   readonly isRadarSyncing: boolean;
@@ -118,7 +118,7 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
   intelligenceSource,
   networkMode,
   refreshIntervalMinutes,
-  countdownSeconds,
+  nextRefreshAt,
   profiles,
   activeProfileId,
   isRadarSyncing,
@@ -320,9 +320,14 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
             >
               <RefreshCw className={cn('h-3.5 w-3.5', isRadarSyncing && 'animate-spin')} />
               <span className="font-mono tabular-nums">
-                {networkMode === 'LIVE_OSV' && refreshIntervalMinutes > 0
-                  ? `Refresh (${formatCountdown(countdownSeconds)})`
-                  : 'Refresh Now'}
+                <CountdownLabel
+                  nextRefreshAt={
+                    networkMode === 'LIVE_OSV' && refreshIntervalMinutes > 0 ? nextRefreshAt : null
+                  }
+                  prefix="Refresh ("
+                  suffix=")"
+                  fallback="Refresh Now"
+                />
               </span>
             </Button>
           </div>

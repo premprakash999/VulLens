@@ -31,22 +31,19 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
 
       - name: TypeScript type-check & unit tests
         run: |
           npm run lint
           npm test
 
-      - name: Run daily Bun lockfile audit (High/Critical)
+      - name: Run daily npm lockfile audit (High/Critical)
         id: bun_audit
         continue-on-error: true
         run: |
-          bun audit --audit-level=high > bun-audit-report.txt 2>&1
+          npm audit --audit-level=high > bun-audit-report.txt 2>&1
           EXIT_CODE=$?
           cat bun-audit-report.txt
           echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
@@ -73,7 +70,7 @@ jobs:
             cat vulnlens-ci-summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "### Lockfile Audit (bun audit)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Lockfile Audit (npm audit)" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           cat bun-audit-report.txt >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
@@ -166,7 +163,7 @@ jobs:
           node-version: "22"
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium

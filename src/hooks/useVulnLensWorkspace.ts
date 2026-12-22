@@ -11,10 +11,14 @@ import { type ParsedDocumentBundle, parseSingleDocument } from '@/src/lib/docume
 import { exportWorkspaceSnapshot } from '@/src/lib/exporters';
 import { clearGitHubScanCache, scanPublicGitHubRepo } from '@/src/lib/github-scanner';
 import {
+  broadcastWorkspaceSync,
   loadWorkspaceFromDb,
   saveTriageNoteToDb,
   saveWorkspaceToDb,
+  subscribeWorkspaceSync,
   wipeAllLocalStorage,
+  WORKSPACE_SCHEMA_VERSION,
+  WorkspaceConflictError,
 } from '@/src/lib/indexeddb';
 import {
   installFetchAirGapGuard,
@@ -24,7 +28,7 @@ import {
 import { matchBundledAdvisories, packageKey, queryVulnerabilitiesForPackages } from '@/src/lib/osv-client';
 import { parseCisaKevJson } from '@/src/lib/parsers';
 import { DEFAULT_POLICY, parsePolicyConfig } from '@/src/lib/policy-engine';
-import { sanitizeImportedWorkspace } from '@/src/lib/sanitize';
+import { generateSafeId, sanitizeImportedWorkspace } from '@/src/lib/sanitize';
 import {
   type LiveGlobalSearchResult,
   searchGlobalThreatsLive,
@@ -70,7 +74,7 @@ export function useVulnLensWorkspace() {
   const [networkMode, setNetworkMode] = useState<NetworkMode>('LIVE_OSV');
   const [intelligenceSource, setIntelligenceSource] = useState<IntelligenceSource>('UNIFIED');
   const [refreshIntervalMinutes, setRefreshIntervalMinutes] = useState<RefreshIntervalMinutes>(5);
-  const [countdownSeconds, setCountdownSeconds] = useState<number>(300);
+  const [nextRefreshAt, setNextRefreshAt] = useState<number | null>(null);
 
   const [customProfiles, setCustomProfiles] = useState<TechStackProfile[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string>('profile-all');
@@ -107,6 +111,9 @@ export function useVulnLensWorkspace() {
   const packagesRef = useRef<ParsedPackage[]>(packages);
   packagesRef.current = packages;
   const parsedBundleCacheRef = useRef<Map<string, ParsedDocumentBundle>>(new Map());
+  const tabIdRef = useRef<string>(generateSafeId('tab'));
+  const workspaceRevisionRef = useRef<number>(0);
+  const skipNextSaveRef = useRef<boolean>(false);
 
   const allProfiles = useMemo(
     () => [...DEFAULT_TECH_STACK_PROFILES, ...customProfiles],
@@ -426,6 +433,46 @@ export function useVulnLensWorkspace() {
       }
     });
 
+    const unsubSync = subscribeWorkspaceSync(tabIdRef.current, (event) => {
+      if (!isMounted) return;
+      if (event.type === 'WORKSPACE_WIPED') {
+        workspaceRevisionRef.current = 0;
+        skipNextSaveRef.current = true;
+        parsedBundleCacheRef.current.clear();
+        setDocuments([]);
+        setPackages([]);
+        setVitRecords([]);
+        setArtifactRecords([]);
+        setFindings([]);
+        setTriageNotes({});
+        setCustomKevCatalog(null);
+        setPolicyConfig(DEFAULT_POLICY);
+        setBannerMessage({
+          tone: 'info',
+          text: 'Workspace was wiped in another browser tab.',
+        });
+        return;
+      }
+      if (event.revision <= workspaceRevisionRef.current) return;
+      void loadWorkspaceFromDb().then((latest) => {
+        if (!isMounted || !latest) return;
+        workspaceRevisionRef.current = latest.revision ?? event.revision;
+        skipNextSaveRef.current = true;
+        setDocuments(latest.documents || []);
+        setPackages(latest.packages || []);
+        setVitRecords(latest.vitRecords || []);
+        setArtifactRecords(latest.artifactRecords || []);
+        setFindings(latest.findings || []);
+        setTriageNotes(latest.triageNotes || {});
+        setCustomKevCatalog(latest.customKevCatalog || null);
+        if (latest.policyConfig) setPolicyConfig(parsePolicyConfig(latest.policyConfig));
+        setBannerMessage({
+          tone: 'info',
+          text: 'Synced latest workspace updates from another browser tab.',
+        });
+      });
+    });
+
     void loadWorkspaceFromDb().then((saved) => {
       if (!isMounted) return;
       const initialMode: NetworkMode = saved?.networkMode || 'LIVE_OSV';
@@ -442,7 +489,7 @@ export function useVulnLensWorkspace() {
       setNetworkModeGuard(initialMode);
       setIntelligenceSource(initialSource);
       setRefreshIntervalMinutes(initialInterval);
-      setCountdownSeconds(initialInterval * 60);
+      setNextRefreshAt(initialMode === 'LIVE_OSV' && initialInterval > 0 ? Date.now() + initialInterval * 60_000 : null);
       setCustomProfiles(initialCustomProfiles);
       setActiveProfileId(initialProfileId);
       setUserRole(initialRole);
@@ -451,6 +498,8 @@ export function useVulnLensWorkspace() {
       setBrowserNotificationsEnabled(initialNotifs);
 
       if (saved) {
+        workspaceRevisionRef.current = saved.revision ?? 0;
+        skipNextSaveRef.current = true;
         if (saved.policyConfig) setPolicyConfig(parsePolicyConfig(saved.policyConfig));
         setDocuments(saved.documents || []);
         setPackages(saved.packages || []);
@@ -485,36 +534,39 @@ export function useVulnLensWorkspace() {
       correlationAbortRef.current?.abort();
       githubAbortRef.current?.abort();
       unsub();
+      unsubSync();
     };
   }, []);
 
-  // Configurable Auto-Refresh Engine
+  // Configurable Auto-Refresh Engine (fires only on the refresh interval; display countdown ticks in a leaf span)
   useEffect(() => {
     if (!hydrated || networkMode === 'AIR_GAPPED' || refreshIntervalMinutes === 0) {
+      setNextRefreshAt(null);
       return;
     }
 
-    setCountdownSeconds(refreshIntervalMinutes * 60);
+    const intervalMs = refreshIntervalMinutes * 60_000;
+    setNextRefreshAt(Date.now() + intervalMs);
 
     const timer = window.setInterval(() => {
-      setCountdownSeconds((prev) => {
-        if (prev <= 1) {
-          void refreshRadarFeed();
-          return refreshIntervalMinutes * 60;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      setNextRefreshAt(Date.now() + intervalMs);
+      void refreshRadarFeed();
+    }, intervalMs);
 
     return () => window.clearInterval(timer);
   }, [hydrated, networkMode, refreshIntervalMinutes, refreshRadarFeed]);
 
-  // Debounced IndexedDB persistence (avoids redundant writes during rapid interactions)
+  // Debounced IndexedDB persistence with optimistic revision check & visible error handling
   useEffect(() => {
     if (!hydrated) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
     const handle = window.setTimeout(() => {
       const snapshot: WorkspaceSnapshot = {
-        version: '2.2.0',
+        version: WORKSPACE_SCHEMA_VERSION,
+        revision: workspaceRevisionRef.current,
         exportedAt: new Date().toISOString(),
         workspaceName: 'VulnLens Local Workspace',
         networkMode,
@@ -535,7 +587,46 @@ export function useVulnLensWorkspace() {
         triageNotes,
         customKevCatalog,
       };
-      void saveWorkspaceToDb(snapshot);
+      void saveWorkspaceToDb(snapshot, workspaceRevisionRef.current)
+        .then((nextRev) => {
+          workspaceRevisionRef.current = nextRev;
+          broadcastWorkspaceSync({
+            type: 'WORKSPACE_UPDATED',
+            tabId: tabIdRef.current,
+            revision: nextRev,
+          });
+        })
+        .catch((err) => {
+          if (err instanceof WorkspaceConflictError) {
+            void loadWorkspaceFromDb().then((latest) => {
+              if (!latest) return;
+              workspaceRevisionRef.current = latest.revision ?? err.currentRevision;
+              skipNextSaveRef.current = true;
+              setDocuments(latest.documents || []);
+              setPackages(latest.packages || []);
+              setVitRecords(latest.vitRecords || []);
+              setArtifactRecords(latest.artifactRecords || []);
+              setFindings(latest.findings || []);
+              setTriageNotes(latest.triageNotes || {});
+              setCustomKevCatalog(latest.customKevCatalog || null);
+              if (latest.policyConfig) setPolicyConfig(parsePolicyConfig(latest.policyConfig));
+            });
+            setBannerMessage({
+              tone: 'warning',
+              text: 'Another open tab saved newer changes; synced latest workspace to prevent overwriting data.',
+            });
+            return;
+          }
+          const isQuota =
+            err instanceof DOMException &&
+            (err.name === 'QuotaExceededError' || err.code === 22);
+          setBannerMessage({
+            tone: 'warning',
+            text: isQuota
+              ? 'Browser storage is full — changes could not be saved locally. Export your workspace JSON or remove large documents.'
+              : 'Could not persist workspace to browser IndexedDB. Export a JSON backup to avoid losing changes.',
+          });
+        });
     }, 300);
     return () => window.clearTimeout(handle);
   }, [
@@ -791,12 +882,17 @@ export function useVulnLensWorkspace() {
 
   const handleSaveTriageNote = useCallback((note: TriageNote) => {
     setTriageNotes((prev) => ({ ...prev, [note.findingId]: note }));
-    void saveTriageNoteToDb(note);
+    void saveTriageNoteToDb(note).catch(() => {
+      setBannerMessage({
+        tone: 'warning',
+        text: 'Could not save triage note to browser IndexedDB (storage may be full or restricted).',
+      });
+    });
   }, []);
 
   const handleExportWorkspace = useCallback(() => {
     exportWorkspaceSnapshot({
-      version: '2.2.0',
+      version: WORKSPACE_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
       workspaceName: 'VulnLens Local Workspace',
       networkMode,
@@ -883,6 +979,8 @@ export function useVulnLensWorkspace() {
     parsedBundleCacheRef.current.clear();
     clearGitHubScanCache();
     await wipeAllLocalStorage();
+    workspaceRevisionRef.current = 0;
+    broadcastWorkspaceSync({ type: 'WORKSPACE_WIPED', tabId: tabIdRef.current, revision: 0 });
     setDocuments([]);
     setPackages([]);
     setVitRecords([]);
@@ -915,17 +1013,20 @@ export function useVulnLensWorkspace() {
     [artifactRecords, networkMode, packages, refreshRadarFeed, runCorrelation, vitRecords]
   );
 
-  const handleChangeRefreshInterval = useCallback((mins: RefreshIntervalMinutes) => {
-    setRefreshIntervalMinutes(mins);
-    setCountdownSeconds(mins * 60);
-  }, []);
+  const handleChangeRefreshInterval = useCallback(
+    (mins: RefreshIntervalMinutes) => {
+      setRefreshIntervalMinutes(mins);
+      setNextRefreshAt(networkMode === 'LIVE_OSV' && mins > 0 ? Date.now() + mins * 60_000 : null);
+    },
+    [networkMode]
+  );
 
   const handleRefreshRadarNow = useCallback(() => {
-    if (refreshIntervalMinutes > 0) {
-      setCountdownSeconds(refreshIntervalMinutes * 60);
+    if (networkMode === 'LIVE_OSV' && refreshIntervalMinutes > 0) {
+      setNextRefreshAt(Date.now() + refreshIntervalMinutes * 60_000);
     }
     void refreshRadarFeed();
-  }, [refreshIntervalMinutes, refreshRadarFeed]);
+  }, [networkMode, refreshIntervalMinutes, refreshRadarFeed]);
 
   const handleSelectProfile = useCallback(
     (id: string) => {
@@ -966,7 +1067,7 @@ export function useVulnLensWorkspace() {
     networkMode,
     intelligenceSource,
     refreshIntervalMinutes,
-    countdownSeconds,
+    nextRefreshAt,
     allProfiles,
     activeProfileId,
     radarItems,

@@ -29,8 +29,16 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
-      - name: Install wasm-pack
-        run: curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh
+      - name: Install wasm-pack (pinned v0.13.1 + SHA-256 verified)
+        run: |
+          WASM_PACK_VERSION="v0.13.1"
+          WASM_PACK_ARCHIVE="wasm-pack-${WASM_PACK_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          WASM_PACK_SHA256="c539d91ccab2591a7e975bcf82c82e1911b03335c80aa83d67ad25ed2ad06539"
+          curl -fsSL "https://github.com/rustwasm/wasm-pack/releases/download/${WASM_PACK_VERSION}/${WASM_PACK_ARCHIVE}" -o "/tmp/${WASM_PACK_ARCHIVE}"
+          echo "${WASM_PACK_SHA256}  /tmp/${WASM_PACK_ARCHIVE}" | sha256sum -c -
+          tar -xzf "/tmp/${WASM_PACK_ARCHIVE}" -C /tmp
+          install -m 0755 "/tmp/wasm-pack-${WASM_PACK_VERSION}-x86_64-unknown-linux-musl/wasm-pack" "$HOME/.cargo/bin/wasm-pack"
+          rm -rf "/tmp/${WASM_PACK_ARCHIVE}" "/tmp/wasm-pack-${WASM_PACK_VERSION}-x86_64-unknown-linux-musl"
 
       - name: Run Rust unit tests
         working-directory: rust-engine
@@ -46,7 +54,7 @@ jobs:
           node-version: "22"
 
       - name: Install web dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: TypeScript typecheck
         run: npm run lint

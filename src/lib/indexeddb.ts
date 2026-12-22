@@ -1,12 +1,25 @@
+import { parsePolicyConfig } from '@/src/lib/policy-engine';
 import { sanitizeTriageNotesMap } from '@/src/lib/sanitize';
 import type {
+  IntelligenceSource,
+  NetworkMode,
   OsvAdvisory,
   RadarVulnerability,
+  RefreshIntervalMinutes,
+  ThemeMode,
   TriageNote,
+  UserRole,
   WorkspaceSnapshot,
 } from '@/src/types/vulnlens';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export const WORKSPACE_SCHEMA_VERSION = '2.3.0';
+
+const ALLOWED_ROLES = new Set<UserRole>(['dev', 'architect', 'po', 'manager', 'seceng']);
+const ALLOWED_THEMES = new Set<ThemeMode>(['light', 'dark']);
+const ALLOWED_SOURCES = new Set<IntelligenceSource>(['UNIFIED', 'GHSA', 'OSV', 'NVD', 'CISA_KEV']);
+const ALLOWED_INTERVALS = new Set<RefreshIntervalMinutes>([0, 5, 15, 30]);
 
 const DB_NAME = 'vulnlens_local_workbench_v1';
 const DB_VERSION = 2;
@@ -15,6 +28,161 @@ const STORE_WORKSPACE = 'workspace';
 const STORE_OSV_CACHE = 'osv_cache';
 const STORE_TRIAGE_NOTES = 'triage_notes';
 const STORE_RADAR_CACHE = 'radar_cache';
+
+const SYNC_CHANNEL_NAME = 'vulnlens_workspace_sync_v1';
+
+export class WorkspaceConflictError extends Error {
+  readonly currentRevision: number;
+  constructor(currentRevision: number) {
+    super(
+      `Workspace was updated in another browser tab (revision ${currentRevision}). Syncing latest state to prevent data loss.`
+    );
+    this.name = 'WorkspaceConflictError';
+    this.currentRevision = currentRevision;
+  }
+}
+
+export interface WorkspaceSyncEvent {
+  readonly type: 'WORKSPACE_UPDATED' | 'WORKSPACE_WIPED';
+  readonly tabId: string;
+  readonly revision: number;
+}
+
+export function broadcastWorkspaceSync(event: WorkspaceSyncEvent): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    ch.postMessage(event);
+    ch.close();
+  } catch {
+    // ignore BroadcastChannel failures in restricted contexts
+  }
+}
+
+export function subscribeWorkspaceSync(
+  tabId: string,
+  onEvent: (event: WorkspaceSyncEvent) => void
+): () => void {
+  if (typeof BroadcastChannel === 'undefined') return () => {};
+  try {
+    const ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    ch.onmessage = (msg: MessageEvent<unknown>) => {
+      const data = msg.data as Partial<WorkspaceSyncEvent> | null;
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        data.tabId === tabId ||
+        (data.type !== 'WORKSPACE_UPDATED' && data.type !== 'WORKSPACE_WIPED')
+      ) {
+        return;
+      }
+      onEvent({
+        type: data.type,
+        tabId: String(data.tabId || ''),
+        revision: typeof data.revision === 'number' && Number.isFinite(data.revision) ? data.revision : 0,
+      });
+    };
+    return () => {
+      ch.close();
+    };
+  } catch {
+    return () => {};
+  }
+}
+
+/**
+ * Validates and migrates a persisted IndexedDB workspace snapshot to the current schema.
+ * Returns null if the stored payload is unrecoverably corrupted instead of crashing startup.
+ */
+export function migrateAndValidateWorkspaceSnapshot(raw: unknown): WorkspaceSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+  const documents = Array.isArray(r.documents)
+    ? r.documents.filter((d) => isObj(d) && typeof d.id === 'string' && typeof d.filename === 'string')
+    : [];
+  const packages = Array.isArray(r.packages)
+    ? r.packages.filter((p) => isObj(p) && typeof p.name === 'string' && typeof p.ecosystem === 'string')
+    : [];
+  const vitRecords = Array.isArray(r.vitRecords)
+    ? r.vitRecords.filter((v) => isObj(v) && typeof v.id === 'string')
+    : [];
+  const artifactRecords = Array.isArray(r.artifactRecords)
+    ? r.artifactRecords.filter((a) => isObj(a) && typeof a.id === 'string')
+    : [];
+  const findings = Array.isArray(r.findings)
+    ? r.findings.filter(
+        (f) => isObj(f) && typeof f.id === 'string' && typeof f.cveId === 'string' && typeof f.packageName === 'string'
+      )
+    : [];
+
+  const networkMode: NetworkMode = r.networkMode === 'AIR_GAPPED' ? 'AIR_GAPPED' : 'LIVE_OSV';
+  const userRole =
+    typeof r.userRole === 'string' && ALLOWED_ROLES.has(r.userRole as UserRole)
+      ? (r.userRole as UserRole)
+      : 'dev';
+  const themeMode =
+    typeof r.themeMode === 'string' && ALLOWED_THEMES.has(r.themeMode as ThemeMode)
+      ? (r.themeMode as ThemeMode)
+      : 'light';
+  const intelligenceSource =
+    typeof r.intelligenceSource === 'string' &&
+    ALLOWED_SOURCES.has(r.intelligenceSource as IntelligenceSource)
+      ? (r.intelligenceSource as IntelligenceSource)
+      : 'UNIFIED';
+  const refreshIntervalMinutes =
+    typeof r.refreshIntervalMinutes === 'number' &&
+    ALLOWED_INTERVALS.has(r.refreshIntervalMinutes as RefreshIntervalMinutes)
+      ? (r.refreshIntervalMinutes as RefreshIntervalMinutes)
+      : 5;
+  const alertCvssThreshold =
+    typeof r.alertCvssThreshold === 'number' &&
+    Number.isFinite(r.alertCvssThreshold) &&
+    r.alertCvssThreshold >= 0 &&
+    r.alertCvssThreshold <= 10
+      ? Number(r.alertCvssThreshold.toFixed(1))
+      : 8.0;
+  const revision =
+    typeof r.revision === 'number' && Number.isInteger(r.revision) && r.revision >= 0
+      ? r.revision
+      : 0;
+
+  return {
+    version: WORKSPACE_SCHEMA_VERSION,
+    revision,
+    exportedAt: typeof r.exportedAt === 'string' ? r.exportedAt : new Date().toISOString(),
+    workspaceName:
+      typeof r.workspaceName === 'string' && r.workspaceName.trim()
+        ? r.workspaceName.slice(0, 120)
+        : 'VulnLens Local Workspace',
+    networkMode,
+    userRole,
+    themeMode,
+    alertCvssThreshold,
+    browserNotificationsEnabled: Boolean(r.browserNotificationsEnabled),
+    intelligenceSource,
+    refreshIntervalMinutes,
+    activeProfileId: typeof r.activeProfileId === 'string' ? r.activeProfileId : 'profile-all',
+    customProfiles: Array.isArray(r.customProfiles)
+      ? (r.customProfiles.filter((p) => isObj(p) && typeof p.id === 'string') as NonNullable<
+          WorkspaceSnapshot['customProfiles']
+        >)
+      : [],
+    policyConfig: isObj(r.policyConfig) ? parsePolicyConfig(r.policyConfig) : undefined,
+    documents: documents as WorkspaceSnapshot['documents'],
+    packages: packages as WorkspaceSnapshot['packages'],
+    vitRecords: vitRecords as WorkspaceSnapshot['vitRecords'],
+    artifactRecords: artifactRecords as WorkspaceSnapshot['artifactRecords'],
+    findings: findings as WorkspaceSnapshot['findings'],
+    triageNotes: sanitizeTriageNotesMap(r.triageNotes),
+    customKevCatalog: isObj(r.customKevCatalog) && Array.isArray(r.customKevCatalog.vulnerabilities)
+      ? (r.customKevCatalog as unknown as WorkspaceSnapshot['customKevCatalog'])
+      : null,
+  };
+}
 
 interface CachedOsvRecord {
   cacheKey: string; // `${id}::${modified}`
@@ -83,17 +251,45 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-export async function saveWorkspaceToDb(snapshot: WorkspaceSnapshot): Promise<void> {
+export async function saveWorkspaceToDb(
+  snapshot: WorkspaceSnapshot,
+  expectedRevision?: number
+): Promise<number> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction([STORE_WORKSPACE, STORE_TRIAGE_NOTES], 'readwrite');
-    tx.objectStore(STORE_WORKSPACE).put({ key: 'active', snapshot });
+    const wsStore = tx.objectStore(STORE_WORKSPACE);
     const noteStore = tx.objectStore(STORE_TRIAGE_NOTES);
-    Object.values(snapshot.triageNotes || {}).forEach((note) => {
-      noteStore.put(note);
-    });
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    let nextRevision = (expectedRevision ?? snapshot.revision ?? 0) + 1;
+    let conflicted: WorkspaceConflictError | null = null;
+
+    const getReq = wsStore.get('active');
+    getReq.onsuccess = () => {
+      const existing = getReq.result as { key: string; snapshot?: WorkspaceSnapshot } | undefined;
+      const storedRev =
+        typeof existing?.snapshot?.revision === 'number' && Number.isInteger(existing.snapshot.revision)
+          ? existing.snapshot.revision
+          : 0;
+      if (expectedRevision !== undefined && storedRev > expectedRevision) {
+        conflicted = new WorkspaceConflictError(storedRev);
+        tx.abort();
+        return;
+      }
+      nextRevision = Math.max(storedRev, expectedRevision ?? 0) + 1;
+      const toStore: WorkspaceSnapshot = {
+        ...snapshot,
+        version: WORKSPACE_SCHEMA_VERSION,
+        revision: nextRevision,
+      };
+      wsStore.put({ key: 'active', snapshot: toStore });
+      Object.values(snapshot.triageNotes || {}).forEach((note) => {
+        noteStore.put(note);
+      });
+    };
+
+    tx.oncomplete = () => resolve(nextRevision);
+    tx.onabort = () => reject(conflicted ?? tx.error ?? new Error('Workspace save aborted.'));
+    tx.onerror = () => reject(conflicted ?? tx.error ?? new Error('Workspace save failed.'));
   });
 }
 
@@ -105,15 +301,14 @@ export async function loadWorkspaceFromDb(): Promise<WorkspaceSnapshot | null> {
       const wsReq = tx.objectStore(STORE_WORKSPACE).get('active');
       const notesReq = tx.objectStore(STORE_TRIAGE_NOTES).getAll();
       tx.oncomplete = () => {
-        const record = wsReq.result as { key: string; snapshot: WorkspaceSnapshot } | undefined;
-        if (!record?.snapshot) {
+        const record = wsReq.result as { key: string; snapshot: unknown } | undefined;
+        const migrated = migrateAndValidateWorkspaceSnapshot(record?.snapshot);
+        if (!migrated) {
           resolve(null);
           return;
         }
         const notesList = (notesReq.result as TriageNote[]) || [];
-        const mergedNotes: Record<string, TriageNote> = sanitizeTriageNotesMap(
-          record.snapshot.triageNotes
-        );
+        const mergedNotes: Record<string, TriageNote> = { ...migrated.triageNotes };
         for (const n of notesList) {
           if (
             n &&
@@ -121,10 +316,13 @@ export async function loadWorkspaceFromDb(): Promise<WorkspaceSnapshot | null> {
             n.findingId.length > 0 &&
             !FORBIDDEN_KEYS.has(n.findingId)
           ) {
-            mergedNotes[n.findingId] = n;
+            const sanitizedSingle = sanitizeTriageNotesMap({ [n.findingId]: n });
+            if (sanitizedSingle[n.findingId]) {
+              mergedNotes[n.findingId] = sanitizedSingle[n.findingId];
+            }
           }
         }
-        resolve({ ...record.snapshot, triageNotes: mergedNotes });
+        resolve({ ...migrated, triageNotes: mergedNotes });
       };
       tx.onerror = () => reject(tx.error);
     });
@@ -263,6 +461,20 @@ export async function getStorageStats(): Promise<{
   }
 }
 
+/** Removes only VulnLens-owned keys so other apps on shared origins (e.g. *.github.io) are never wiped. */
+export function clearScopedWebStorage(storage: Pick<Storage, 'length' | 'key' | 'removeItem'>): void {
+  const toRemove: string[] = [];
+  for (let i = 0; i < storage.length; i++) {
+    const k = storage.key(i);
+    if (k && k.toLowerCase().startsWith('vulnlens')) {
+      toRemove.push(k);
+    }
+  }
+  for (const k of toRemove) {
+    storage.removeItem(k);
+  }
+}
+
 export async function wipeAllLocalStorage(): Promise<void> {
   try {
     const db = await openDb();
@@ -293,8 +505,10 @@ export async function wipeAllLocalStorage(): Promise<void> {
     }
   }
   try {
-    window.localStorage.clear();
-    window.sessionStorage.clear();
+    if (typeof window !== 'undefined') {
+      clearScopedWebStorage(window.localStorage);
+      clearScopedWebStorage(window.sessionStorage);
+    }
   } catch {
     // ignore storage errors
   }
