@@ -77,7 +77,7 @@ VulnLens is architected to be hosted safely on static public infrastructure (suc
 ```bash
 git clone https://github.com/stackguard-gman/VulLens.git
 cd VulLens
-npm install
+npm ci   # installs exactly what package-lock.json pins (CI uses the same)
 npm run dev
 ```
 

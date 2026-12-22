@@ -293,41 +293,137 @@ export async function saveWorkspaceToDb(
   });
 }
 
-export async function loadWorkspaceFromDb(): Promise<WorkspaceSnapshot | null> {
+const CURRENT_SCHEMA_MAJOR = Number(WORKSPACE_SCHEMA_VERSION.split('.')[0]);
+
+/**
+ * True when a stored snapshot was written by a NEWER major schema than this build understands
+ * (e.g. a newer deploy open in another tab, or after a rollback). Such data must not be
+ * migrated "down" and re-saved, because fields this build does not know would be lost.
+ */
+export function isWorkspaceVersionTooNew(version: unknown): boolean {
+  if (typeof version !== 'string') return false;
+  const m = /^(\d+)\./.exec(version.trim());
+  return m !== null && Number(m[1]) > CURRENT_SCHEMA_MAJOR;
+}
+
+export type WorkspaceLoadResult =
+  | { readonly status: 'empty' }
+  | { readonly status: 'ok'; readonly snapshot: WorkspaceSnapshot }
+  | { readonly status: 'too-new'; readonly storedVersion: string }
+  | { readonly status: 'error'; readonly reason: string };
+
+/**
+ * Loads, migrates and validates the active workspace, reporting WHY nothing was returned.
+ *
+ * Distinguishes "nothing saved yet" ('empty') from "could not read it" ('error') and from
+ * "written by a newer version" ('too-new'), so callers never mistake a failure for an empty
+ * workspace and auto-save an empty state over the user's real data.
+ */
+export async function loadWorkspaceRecordFromDb(): Promise<WorkspaceLoadResult> {
+  let record: { key: string; snapshot: unknown } | undefined;
+  let notesList: TriageNote[];
   try {
     const db = await openDb();
-    return await new Promise((resolve, reject) => {
+    [record, notesList] = await new Promise<[typeof record, TriageNote[]]>((resolve, reject) => {
       const tx = db.transaction([STORE_WORKSPACE, STORE_TRIAGE_NOTES], 'readonly');
       const wsReq = tx.objectStore(STORE_WORKSPACE).get('active');
       const notesReq = tx.objectStore(STORE_TRIAGE_NOTES).getAll();
-      tx.oncomplete = () => {
-        const record = wsReq.result as { key: string; snapshot: unknown } | undefined;
-        const migrated = migrateAndValidateWorkspaceSnapshot(record?.snapshot);
-        if (!migrated) {
-          resolve(null);
-          return;
-        }
-        const notesList = (notesReq.result as TriageNote[]) || [];
-        const mergedNotes: Record<string, TriageNote> = { ...migrated.triageNotes };
-        for (const n of notesList) {
-          if (
-            n &&
-            typeof n.findingId === 'string' &&
-            n.findingId.length > 0 &&
-            !FORBIDDEN_KEYS.has(n.findingId)
-          ) {
-            const sanitizedSingle = sanitizeTriageNotesMap({ [n.findingId]: n });
-            if (sanitizedSingle[n.findingId]) {
-              mergedNotes[n.findingId] = sanitizedSingle[n.findingId];
-            }
-          }
-        }
-        resolve({ ...migrated, triageNotes: mergedNotes });
-      };
-      tx.onerror = () => reject(tx.error);
+      tx.oncomplete = () =>
+        resolve([
+          wsReq.result as { key: string; snapshot: unknown } | undefined,
+          (notesReq.result as TriageNote[]) || [],
+        ]);
+      tx.onabort = () => reject(tx.error ?? new Error('Workspace read aborted.'));
+      tx.onerror = () => reject(tx.error ?? new Error('Workspace read failed.'));
     });
+  } catch (err) {
+    return {
+      status: 'error',
+      reason: err instanceof Error ? err.message : 'Unable to read local workspace storage.',
+    };
+  }
+
+  if (!record || record.snapshot === undefined || record.snapshot === null) {
+    return { status: 'empty' };
+  }
+  const storedVersion = (record.snapshot as { version?: unknown }).version;
+  if (isWorkspaceVersionTooNew(storedVersion)) {
+    return { status: 'too-new', storedVersion: String(storedVersion) };
+  }
+  const migrated = migrateAndValidateWorkspaceSnapshot(record.snapshot);
+  if (!migrated) {
+    return { status: 'error', reason: 'Stored workspace data is corrupted and could not be validated.' };
+  }
+
+  const mergedNotes: Record<string, TriageNote> = { ...migrated.triageNotes };
+  for (const n of notesList) {
+    if (
+      n &&
+      typeof n.findingId === 'string' &&
+      n.findingId.length > 0 &&
+      !FORBIDDEN_KEYS.has(n.findingId)
+    ) {
+      const sanitizedSingle = sanitizeTriageNotesMap({ [n.findingId]: n });
+      if (sanitizedSingle[n.findingId]) {
+        mergedNotes[n.findingId] = sanitizedSingle[n.findingId];
+      }
+    }
+  }
+  return { status: 'ok', snapshot: { ...migrated, triageNotes: mergedNotes } };
+}
+
+/** Convenience wrapper: the validated snapshot, or null when empty / unreadable / too new. */
+export async function loadWorkspaceFromDb(): Promise<WorkspaceSnapshot | null> {
+  const res = await loadWorkspaceRecordFromDb();
+  return res.status === 'ok' ? res.snapshot : null;
+}
+
+/** True for storage-full errors across engines (Chromium, Firefox, Safari). */
+export function isQuotaExceededError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: unknown; code?: unknown; message?: unknown };
+  return (
+    e.name === 'QuotaExceededError' ||
+    e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    e.code === 22 ||
+    e.code === 1014 ||
+    (typeof e.message === 'string' && /quota/i.test(e.message))
+  );
+}
+
+export interface StorageHeadroom {
+  readonly usageBytes: number;
+  readonly quotaBytes: number;
+  /** 0..1, or null when the browser does not report a quota. */
+  readonly usedFraction: number | null;
+}
+
+/** Reports origin storage usage vs quota (Storage API), without throwing. */
+export async function getStorageHeadroom(): Promise<StorageHeadroom | null> {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.storage?.estimate) return null;
+    const est = await navigator.storage.estimate();
+    const usageBytes = est.usage ?? 0;
+    const quotaBytes = est.quota ?? 0;
+    return { usageBytes, quotaBytes, usedFraction: quotaBytes > 0 ? usageBytes / quotaBytes : null };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Asks the browser to exempt this origin's data from eviction under storage pressure.
+ * Call only after the user has stored real work (Firefox may show a permission prompt).
+ */
+export async function requestPersistentStorage(): Promise<boolean> {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false;
+    if (typeof navigator.storage.persisted === 'function' && (await navigator.storage.persisted())) {
+      return true;
+    }
+    return await navigator.storage.persist();
+  } catch {
+    return false;
   }
 }
 
@@ -337,7 +433,9 @@ export async function saveTriageNoteToDb(note: TriageNote): Promise<void> {
     const tx = db.transaction(STORE_TRIAGE_NOTES, 'readwrite');
     tx.objectStore(STORE_TRIAGE_NOTES).put(note);
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    // Quota errors abort the transaction; without onabort this promise could hang forever.
+    tx.onabort = () => reject(tx.error ?? new Error('Triage note save aborted.'));
+    tx.onerror = () => reject(tx.error ?? new Error('Triage note save failed.'));
   });
 }
 
