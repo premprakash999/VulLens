@@ -188,6 +188,7 @@ export default function App() {
                   alertCvssThreshold={ws.alertCvssThreshold}
                   policyConfig={ws.policyConfig}
                   onUpdatePolicyConfig={ws.setPolicyConfig}
+                  onBulkSaveTriageNotes={ws.handleBulkSaveTriageNotes}
                   browserNotificationsEnabled={ws.browserNotificationsEnabled}
                   onChangeAlertCvssThreshold={ws.setAlertCvssThreshold}
                   onToggleBrowserNotifications={() => void ws.handleToggleBrowserNotifications()}

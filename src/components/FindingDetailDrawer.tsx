@@ -34,6 +34,7 @@ import {
 } from '@/src/lib/exporters';
 import { mapOwaspToAsvs, SECURE_CODING_RULES } from '@/src/rules';
 import { sanitizeExternalUrl } from '@/src/lib/sanitize';
+import { TRIAGE_STATUS_OPTIONS, VEX_JUSTIFICATION_OPTIONS } from '@/src/lib/triage';
 import type {
   CorrelatedFinding,
   RadarVulnerability,
@@ -604,11 +605,11 @@ export function FindingDetailDrawer({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="OPEN">Open</SelectItem>
-                    <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
-                    <SelectItem value="MITIGATED">Mitigated / Patch Ready</SelectItem>
-                    <SelectItem value="ACCEPTED_RISK">Accepted Risk (Waiver)</SelectItem>
-                    <SelectItem value="FALSE_POSITIVE">False Positive / Unreachable</SelectItem>
+                    {TRIAGE_STATUS_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -639,14 +640,11 @@ export function FindingDetailDrawer({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">None</SelectItem>
-                      <SelectItem value="code_not_present">Code not present</SelectItem>
-                      <SelectItem value="code_not_reachable">Code not reachable</SelectItem>
-                      <SelectItem value="requires_configuration">Requires configuration</SelectItem>
-                      <SelectItem value="requires_dependency">Requires dependency</SelectItem>
-                      <SelectItem value="requires_environment">Requires environment</SelectItem>
-                      <SelectItem value="protected_by_compiler">Protected by compiler</SelectItem>
-                      <SelectItem value="protected_at_runtime">Protected at runtime</SelectItem>
-                      <SelectItem value="protected_at_perimeter">Protected at perimeter</SelectItem>
+                      {VEX_JUSTIFICATION_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

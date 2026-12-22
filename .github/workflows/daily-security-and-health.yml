@@ -40,12 +40,12 @@ jobs:
           npm test
 
       - name: Run daily npm lockfile audit (High/Critical)
-        id: bun_audit
+        id: npm_audit
         continue-on-error: true
         run: |
-          npm audit --audit-level=high > bun-audit-report.txt 2>&1
+          npm audit --audit-level=high > npm-audit-report.txt 2>&1
           EXIT_CODE=$?
-          cat bun-audit-report.txt
+          cat npm-audit-report.txt
           echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
           exit $EXIT_CODE
 
@@ -61,7 +61,7 @@ jobs:
       - name: Publish daily security report to Job Summary
         id: summary
         env:
-          BUN_EXIT_CODE: ${{ steps.bun_audit.outputs.exit_code }}
+          NPM_EXIT_CODE: ${{ steps.npm_audit.outputs.exit_code }}
           OSV_EXIT_CODE: ${{ steps.osv_scan.outputs.exit_code }}
         run: |
           echo "# Daily Security Audit Report ($(date -u '+%Y-%m-%d %H:%M UTC'))" >> "$GITHUB_STEP_SUMMARY"
@@ -72,10 +72,10 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "### Lockfile Audit (npm audit)" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          cat bun-audit-report.txt >> "$GITHUB_STEP_SUMMARY" || true
+          cat npm-audit-report.txt >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-          if [ "$BUN_EXIT_CODE" != "0" ] || [ "$OSV_EXIT_CODE" != "0" ]; then
+          if [ "$NPM_EXIT_CODE" != "0" ] || [ "$OSV_EXIT_CODE" != "0" ]; then
             echo "audit_failed=true" >> "$GITHUB_OUTPUT"
           else
             echo "audit_failed=false" >> "$GITHUB_OUTPUT"
@@ -89,7 +89,7 @@ jobs:
           path: |
             vulnlens-ci-summary.md
             vulnlens-ci-workspace.json
-            bun-audit-report.txt
+            npm-audit-report.txt
           if-no-files-found: ignore
           retention-days: 30
 
@@ -103,8 +103,8 @@ jobs:
             const osvSummary = fs.existsSync('vulnlens-ci-summary.md')
               ? fs.readFileSync('vulnlens-ci-summary.md', 'utf8')
               : 'OSV summary unavailable.';
-            const bunSummary = fs.existsSync('bun-audit-report.txt')
-              ? fs.readFileSync('bun-audit-report.txt', 'utf8').slice(0, 2000)
+            const npmAuditSummary = fs.existsSync('npm-audit-report.txt')
+              ? fs.readFileSync('npm-audit-report.txt', 'utf8').slice(0, 2000)
               : 'Bun audit output unavailable.';
             const body = [
               `Automated daily security check failed on run [${context.runId}](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}).`,
@@ -113,7 +113,7 @@ jobs:
               '',
               '### Lockfile Audit Output',
               '```',
-              bunSummary,
+              npmAuditSummary,
               '```',
             ].join('\n');
 

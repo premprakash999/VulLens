@@ -26,13 +26,20 @@ import {
   getFindingRepoSource,
   getFindingVulnerabilityType,
 } from '@/src/lib/executive-report';
+import {
+  buildBulkTriageNotes,
+  TRIAGE_STATUS_OPTIONS,
+  VEX_JUSTIFICATION_OPTIONS,
+} from '@/src/lib/triage';
 import { cn } from '@/src/lib/utils';
 import type {
   CorrelatedFinding,
   LifecycleState,
   Severity,
   TriageNote,
+  TriageStatus,
   UserRole,
+  VexJustification,
 } from '@/src/types/vulnlens';
 
 type SortField = 'cvss' | 'age' | 'package';
@@ -72,6 +79,7 @@ interface RepoFindingsTableProps {
   readonly onOpenComparatorRule: (ruleId: string) => void;
   readonly onLoadSampleSandbox: () => void;
   readonly onGoToUpload: () => void;
+  readonly onBulkSaveTriageNotes?: (notes: readonly TriageNote[]) => void;
 }
 
 const SEVERITY_TEXT: Readonly<Record<Severity, string>> = {
@@ -138,12 +146,19 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
   onOpenComparatorRule,
   onLoadSampleSandbox,
   onGoToUpload,
+  onBulkSaveTriageNotes,
 }: RepoFindingsTableProps) {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [sortField, setSortField] = useState<SortField>('cvss');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkStatus, setBulkStatus] = useState<TriageStatus>('ACCEPTED_RISK');
+  const [bulkOwner, setBulkOwner] = useState('');
+  const [bulkVex, setBulkVex] = useState<VexJustification | ''>('');
+  const [bulkWaiverDate, setBulkWaiverDate] = useState('');
+  const [bulkNote, setBulkNote] = useState('');
 
   const toggleSort = (field: SortField) => {
     setPage(1);
@@ -189,10 +204,67 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
     return sortedFindings.slice(start, start + pageSize);
   }, [sortedFindings, safePage, pageSize]);
 
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validIds = new Set(findings.map((f) => f.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [findings]);
+
+  const allOnPageSelected =
+    pagedFindings.length > 0 && pagedFindings.every((f) => selectedIds.has(f.id));
+
+  const toggleSelectAllOnPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allOnPageSelected) {
+        for (const f of pagedFindings) next.delete(f.id);
+      } else {
+        for (const f of pagedFindings) next.add(f.id);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleApplyBulkTriage = () => {
+    if (!onBulkSaveTriageNotes || selectedIds.size === 0) return;
+    const notes = buildBulkTriageNotes({
+      findingIds: [...selectedIds],
+      existingNotes: triageNotes,
+      status: bulkStatus,
+      owner: bulkOwner,
+      note: bulkNote,
+      vexJustification: bulkVex,
+      waiverExpiresAt: bulkWaiverDate,
+    });
+    if (notes.length > 0) {
+      onBulkSaveTriageNotes(notes);
+    }
+    setSelectedIds(new Set());
+    setBulkNote('');
+  };
+
   const handleRowKeyDown = (
     e: React.KeyboardEvent<HTMLTableRowElement>,
     finding: CorrelatedFinding
   ) => {
+    if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       onSelectDetail(finding);
@@ -385,11 +457,107 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
         )}
       </div>
 
+      {onBulkSaveTriageNotes && selectedIds.size > 0 && (
+        <div
+          role="region"
+          aria-label="Bulk triage actions"
+          data-testid="bulk-triage-bar"
+          className="rounded-lg border border-blue-200 dark:border-blue-500/40 bg-blue-50/60 dark:bg-blue-950/25 p-3 space-y-2.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-foreground">
+              {selectedIds.size} finding{selectedIds.size === 1 ? '' : 's'} selected
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear
+              </Button>
+              <Button type="button" size="sm" onClick={handleApplyBulkTriage}>
+                Apply to {selectedIds.size}
+              </Button>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            <Select value={bulkStatus} onValueChange={(v) => setBulkStatus(v as TriageStatus)}>
+              <SelectTrigger aria-label="Bulk disposition" className="h-8 text-xs bg-card">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TRIAGE_STATUS_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              aria-label="Bulk owner"
+              value={bulkOwner}
+              onChange={(e) => setBulkOwner(e.target.value)}
+              placeholder="Owner (blank keeps existing)"
+              className="h-8 text-xs bg-card"
+            />
+            {(bulkStatus === 'FALSE_POSITIVE' || bulkStatus === 'ACCEPTED_RISK') && (
+              <Select
+                value={bulkVex || '__none__'}
+                onValueChange={(v) =>
+                  setBulkVex(v === '__none__' ? '' : (v as VexJustification))
+                }
+              >
+                <SelectTrigger aria-label="Bulk VEX justification" className="h-8 text-xs bg-card">
+                  <SelectValue placeholder="VEX justification" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">VEX: Keep / None</SelectItem>
+                  {VEX_JUSTIFICATION_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            {bulkStatus === 'ACCEPTED_RISK' && (
+              <Input
+                aria-label="Bulk waiver expiry date"
+                type="date"
+                value={bulkWaiverDate}
+                onChange={(e) => setBulkWaiverDate(e.target.value)}
+                className="h-8 text-xs bg-card"
+              />
+            )}
+            <Input
+              aria-label="Bulk triage note"
+              value={bulkNote}
+              onChange={(e) => setBulkNote(e.target.value)}
+              placeholder="Note (blank keeps existing)"
+              className="h-8 text-xs bg-card"
+            />
+          </div>
+        </div>
+      )}
+
       <div className="rounded-lg border border-border bg-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] text-left border-collapse">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-[11px] font-semibold tracking-wide text-muted-foreground">
+                {onBulkSaveTriageNotes && (
+                  <th className="py-2.5 pl-4 pr-1 w-8">
+                    <input
+                      type="checkbox"
+                      checked={allOnPageSelected}
+                      onChange={toggleSelectAllOnPage}
+                      aria-label="Select all findings on this page"
+                      className="rounded border-border cursor-pointer"
+                    />
+                  </th>
+                )}
                 <th className="py-2.5 px-4 whitespace-nowrap">
                   <button
                     type="button"
@@ -514,7 +682,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
               {isScanning ? (
                 Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} aria-hidden="true">
-                    {Array.from({ length: 6 }).map((__, colIdx) => (
+                    {Array.from({ length: onBulkSaveTriageNotes ? 7 : 6 }).map((__, colIdx) => (
                       <td key={colIdx} className="py-3.5 px-4">
                         <div className="h-3.5 rounded bg-muted animate-pulse w-24" />
                       </td>
@@ -523,7 +691,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
                 ))
               ) : sortedFindings.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 px-4 text-center text-muted-foreground">
+                  <td colSpan={onBulkSaveTriageNotes ? 7 : 6} className="py-10 px-4 text-center text-muted-foreground">
                     No findings match the current filters.
                   </td>
                 </tr>
@@ -590,6 +758,20 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
                       aria-label={`Inspect ${f.cveId} in ${f.packageName}`}
                       className="hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring transition-colors cursor-pointer"
                     >
+                      {onBulkSaveTriageNotes && (
+                        <td
+                          className="py-3 pl-4 pr-1 align-top w-8"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(f.id)}
+                            onChange={() => toggleSelectOne(f.id)}
+                            aria-label={`Select ${f.cveId} in ${f.packageName}`}
+                            className="rounded border-border cursor-pointer mt-0.5"
+                          />
+                        </td>
+                      )}
                       <td className="py-3 px-4 align-top whitespace-nowrap">
                         <div className="flex items-center gap-1.5 font-mono tabular-nums">
                           <span className={cn('text-xs font-semibold', SEVERITY_TEXT[f.severity])}>

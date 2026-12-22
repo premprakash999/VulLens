@@ -7,6 +7,7 @@ import {
   isWorkspaceVersionTooNew,
   loadWorkspaceFromDb,
   loadWorkspaceRecordFromDb,
+  saveTriageNotesBatchToDb,
   saveTriageNoteToDb,
   saveWorkspaceToDb,
   wipeAllLocalStorage,
@@ -14,6 +15,7 @@ import {
   WorkspaceConflictError,
 } from '@/src/lib/indexeddb';
 import { sanitizeImportedWorkspace } from '@/src/lib/sanitize';
+import { buildBulkTriageNotes } from '@/src/lib/triage';
 
 const DB_NAME = 'vulnlens_local_workbench_v1';
 
@@ -177,5 +179,79 @@ describe('Imported workspace documents are validated', () => {
       imported.documents.map((d) => d.id),
       ['ok']
     );
+  });
+});
+
+describe('Bulk triage & atomic batch persistence (Feature #2)', () => {
+  beforeEach(async () => {
+    await wipeAllLocalStorage();
+  });
+
+  it('persists a batch of triage notes atomically and rejects on invalid record', async () => {
+    await saveTriageNotesBatchToDb([]);
+    await saveWorkspaceToDb(makeSnapshot(), 0);
+    await saveTriageNotesBatchToDb([
+      {
+        findingId: 'f-1',
+        status: 'ACCEPTED_RISK',
+        owner: 'AppSec',
+        note: 'waived',
+        vexJustification: 'protected_at_perimeter',
+        waiverExpiresAt: '2099-01-01',
+        updatedAt: '2026-12-22T00:00:00.000Z',
+      },
+      {
+        findingId: 'f-2',
+        status: 'FALSE_POSITIVE',
+        note: 'unreachable',
+        vexJustification: 'code_not_reachable',
+        updatedAt: '2026-12-22T00:00:00.000Z',
+      },
+    ]);
+
+    const loaded = await loadWorkspaceRecordFromDb();
+    assert.equal(loaded.status, 'ok');
+    assert.equal(loaded.snapshot.triageNotes['f-1']?.waiverExpiresAt, '2099-01-01');
+    assert.equal(loaded.snapshot.triageNotes['f-2']?.vexJustification, 'code_not_reachable');
+
+    await assert.rejects(saveTriageNotesBatchToDb([{ status: 'OPEN', note: 'missing findingId' }]));
+  });
+
+  it('builds bulk notes non-destructively without clobbering existing owner/note and strips unsafe keys', () => {
+    const existing = {
+      'f-1': {
+        findingId: 'f-1',
+        status: 'OPEN',
+        owner: 'Payments-Team',
+        note: 'Investigating reachability',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+    };
+    const batch = buildBulkTriageNotes({
+      findingIds: ['f-1', 'f-1', '__proto__', 'f-2'],
+      existingNotes: existing,
+      status: 'ACCEPTED_RISK',
+      owner: '',
+      note: '',
+      vexJustification: 'protected_at_runtime',
+      waiverExpiresAt: '2099-06-30',
+      nowIso: '2026-12-22T00:00:00.000Z',
+    });
+    assert.equal(batch.length, 2);
+    const f1 = batch.find((n) => n.findingId === 'f-1');
+    assert.equal(f1?.owner, 'Payments-Team');
+    assert.equal(f1?.note, 'Investigating reachability');
+    assert.equal(f1?.vexJustification, 'protected_at_runtime');
+    assert.equal(f1?.waiverExpiresAt, '2099-06-30');
+
+    // Moving to MITIGATED clears stale VEX/waiver fields
+    const cleared = buildBulkTriageNotes({
+      findingIds: ['f-1'],
+      existingNotes: { 'f-1': f1 },
+      status: 'MITIGATED',
+      nowIso: '2026-12-22T01:00:00.000Z',
+    });
+    assert.equal(cleared[0]?.vexJustification, undefined);
+    assert.equal(cleared[0]?.waiverExpiresAt, undefined);
   });
 });

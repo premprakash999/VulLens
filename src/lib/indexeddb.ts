@@ -439,6 +439,22 @@ export async function saveTriageNoteToDb(note: TriageNote): Promise<void> {
   });
 }
 
+/** Atomically persists a batch of triage notes in a single IndexedDB transaction. */
+export async function saveTriageNotesBatchToDb(notes: readonly TriageNote[]): Promise<void> {
+  if (notes.length === 0) return;
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_TRIAGE_NOTES, 'readwrite');
+    const store = tx.objectStore(STORE_TRIAGE_NOTES);
+    for (const note of notes) {
+      store.put(note);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('Bulk triage save aborted.'));
+    tx.onerror = () => reject(tx.error ?? new Error('Bulk triage save failed.'));
+  });
+}
+
 export async function saveRadarFeedToDb(items: RadarVulnerability[], syncedAt: string): Promise<void> {
   try {
     const db = await openDb();

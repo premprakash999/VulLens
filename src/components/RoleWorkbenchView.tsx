@@ -73,6 +73,7 @@ interface RoleWorkbenchViewProps {
   readonly alertCvssThreshold: number;
   readonly policyConfig: PolicyConfig;
   readonly onUpdatePolicyConfig: (policy: PolicyConfig) => void;
+  readonly onBulkSaveTriageNotes: (notes: readonly TriageNote[]) => void;
   readonly browserNotificationsEnabled: boolean;
   readonly onChangeAlertCvssThreshold: (threshold: number) => void;
   readonly onToggleBrowserNotifications: () => void;
@@ -143,6 +144,7 @@ export function RoleWorkbenchView({
   alertCvssThreshold,
   policyConfig,
   onUpdatePolicyConfig,
+  onBulkSaveTriageNotes,
   browserNotificationsEnabled,
   onChangeAlertCvssThreshold,
   onToggleBrowserNotifications,
@@ -1137,6 +1139,7 @@ export function RoleWorkbenchView({
         onOpenComparatorRule={onOpenComparatorRule}
         onLoadSampleSandbox={onLoadSampleSandbox}
         onGoToUpload={onGoToUpload}
+        onBulkSaveTriageNotes={onBulkSaveTriageNotes}
       />
     </div>
   );

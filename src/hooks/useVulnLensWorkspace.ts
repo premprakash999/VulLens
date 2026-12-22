@@ -18,6 +18,7 @@ import {
   loadWorkspaceRecordFromDb,
   requestPersistentStorage,
   saveTriageNoteToDb,
+  saveTriageNotesBatchToDb,
   saveWorkspaceToDb,
   subscribeWorkspaceSync,
   wipeAllLocalStorage,
@@ -1002,6 +1003,22 @@ export function useVulnLensWorkspace() {
     [reportStorageError]
   );
 
+  const handleBulkSaveTriageNotes = useCallback(
+    (notes: readonly TriageNote[]) => {
+      if (notes.length === 0) return;
+      setTriageNotes((prev) => {
+        const next = { ...prev };
+        for (const note of notes) {
+          next[note.findingId] = note;
+        }
+        return next;
+      });
+      if (persistenceBlockedRef.current) return;
+      void saveTriageNotesBatchToDb(notes).catch(reportStorageError);
+    },
+    [reportStorageError]
+  );
+
   const handleExportWorkspace = useCallback(() => {
     exportWorkspaceSnapshot({
       version: WORKSPACE_SCHEMA_VERSION,
@@ -1215,6 +1232,7 @@ export function useVulnLensWorkspace() {
     handleChangeNetworkMode,
     handleChangeIntelligenceSource,
     handleSaveTriageNote,
+    handleBulkSaveTriageNotes,
     handleExportWorkspace,
     handleImportWorkspace,
     handleConfirmWipe,

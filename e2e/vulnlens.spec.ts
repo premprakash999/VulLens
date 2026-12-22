@@ -217,4 +217,43 @@ test.describe('VulnLens End-to-End Workflows', () => {
     expect(pageErrors).toEqual([]);
     expect(cspErrors).toEqual([]);
   });
+
+  test('applies bulk triage waiver across multiple findings, updates Policy Gate, and persists across reload', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /Load Sample Enterprise Repo/i }).click();
+    await expect(page.getByText(/CVE-2021-44228/i).first()).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole('button', { name: /^Security Eng$/i }).first().click();
+    const insights = page.getByTestId('persona-insights');
+    await expect(insights.getByText(/0 waived/i)).toBeVisible();
+
+    // Selecting row checkboxes must not open the finding detail drawer
+    const rowCheckboxes = page.locator('tbody input[type="checkbox"]');
+    await rowCheckboxes.nth(0).check();
+    await rowCheckboxes.nth(1).check();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    const bulkBar = page.getByTestId('bulk-triage-bar');
+    await expect(bulkBar).toBeVisible();
+    await expect(bulkBar.getByText('2 findings selected')).toBeVisible();
+
+    await bulkBar.getByLabel('Bulk owner').fill('AppSec-Batch');
+    await bulkBar.getByLabel('Bulk waiver expiry date').fill('2099-12-31');
+    await bulkBar.getByRole('button', { name: 'Apply to 2' }).click();
+
+    await expect(bulkBar).toHaveCount(0);
+    await expect(insights.getByText(/2 waived/i)).toBeVisible();
+
+    // Persists across full reload
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByRole('button', { name: /Open Repo Queue/i }).click();
+    await expect(page.getByTestId('persona-insights').getByText(/2 waived/i)).toBeVisible({
+      timeout: 10_000,
+    });
+    expect(pageErrors).toEqual([]);
+  });
 });
