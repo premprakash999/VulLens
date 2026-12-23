@@ -8,6 +8,7 @@
 [![Formats](https://img.shields.io/badge/Formats-33_Ecosystems_%26_SBOMs-F59E0B.svg)](#supported-33-input-formats)
 [![TypeScript](https://img.shields.io/badge/TypeScript-React_19_%2B_Rust_WASM-3178C6.svg)](https://www.typescriptlang.org/)
 [![Security Policy](https://img.shields.io/badge/Security-Policy-0071E3.svg)](./SECURITY.md)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/stackguard-gman/VulLens/badge)](https://scorecard.dev/viewer/?uri=github.com/stackguard-gman/VulLens)
 
 **Live Workbench (GitHub Pages):** https://stackguard-gman.github.io/VulLens/
 

@@ -65,6 +65,8 @@ jobs:
           mkdir -p offline-stage
           cp -R dist/. offline-stage/
           cp scripts/serve.mjs offline-stage/serve.mjs
+          node scripts/check-licenses.mjs --out THIRD_PARTY_NOTICES.md
+          cp THIRD_PARTY_NOTICES.md offline-stage/THIRD_PARTY_NOTICES.md
           cat > offline-stage/OFFLINE-README.txt <<'TXT'
           VulnLens Offline Bundle (100% Browser-Local Security Workbench)
           ===============================================================

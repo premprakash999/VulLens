@@ -13,6 +13,7 @@
     "size": "node scripts/check-bundle-size.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
+    "licenses": "node scripts/check-licenses.mjs",
     "lint": "tsc --noEmit && biome lint src scripts",
     "test": "node --import ./scripts/ts-alias-loader.mjs --test tests/*.test.mjs",
     "test:coverage": "node --import ./scripts/ts-alias-loader.mjs --test --experimental-test-coverage --test-coverage-exclude=\"tests/**\" --test-coverage-exclude=\"scripts/**\" --test-coverage-lines=85 --test-coverage-branches=68 --test-coverage-functions=80 tests/*.test.mjs",

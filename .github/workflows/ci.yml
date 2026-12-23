@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -37,6 +39,9 @@ jobs:
 
       - name: TypeScript type-check
         run: npm run lint
+
+      - name: Runtime SPDX license compliance gate
+        run: npm run licenses
 
       # Same unit tests as `npm test`, plus a minimum coverage level (lines / branches /
       # functions of src/) so a change that drops coverage noticeably fails the build.
