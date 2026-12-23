@@ -1,0 +1,2021 @@
+{
+  "sample/pom.xml": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "pom.xml",
+      "filename": "pom.xml",
+      "id": "<generated-id>",
+      "itemCount": 7,
+      "sizeBytes": 2314,
+      "summary": "7 Maven dependencies parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "org.apache.logging.log4j:log4j-core",
+        "rawVersion": "${log4j2.version}",
+        "resolvedFromProperty": "${log4j2.version}",
+        "scope": "runtime",
+        "sourceFile": "pom.xml",
+        "sourceType": "pom.xml",
+        "version": "2.14.1"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "org.apache.commons:commons-text",
+        "rawVersion": "${commons-text.version}",
+        "resolvedFromProperty": "${commons-text.version}",
+        "scope": "runtime",
+        "sourceFile": "pom.xml",
+        "sourceType": "pom.xml",
+        "version": "1.9"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "org.springframework.security:spring-security-web",
+        "rawVersion": "${spring-security.version}",
+        "resolvedFromProperty": "${spring-security.version}",
+        "scope": "runtime",
+        "sourceFile": "pom.xml",
+        "sourceType": "pom.xml",
+        "version": "5.6.3"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "io.netty:netty-codec-http2",
+        "rawVersion": "${netty.version}",
+        "resolvedFromProperty": "${netty.version}",
+        "scope": "runtime",
+        "sourceFile": "pom.xml",
+        "sourceType": "pom.xml",
+        "version": "4.1.94.Final"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "org.yaml:snakeyaml",
+        "rawVersion": "${snakeyaml.version}",
+        "resolvedFromProperty": "${snakeyaml.version}",
+        "scope": "runtime",
+        "sourceFile": "pom.xml",
+        "sourceType": "pom.xml",
+        "version": "2.2"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "com.fasterxml.jackson.core:jackson-databind",
+        "rawVersion": "${jackson.version}",
+        "resolvedFromProperty": "${jackson.version}",
+        "scope": "runtime",
+        "sourceFile": "pom.xml",
+        "sourceType": "pom.xml",
+        "version": "2.15.3"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "org.junit.jupiter:junit-jupiter",
+        "rawVersion": "5.10.2",
+        "scope": "dev",
+        "sourceFile": "pom.xml",
+        "sourceType": "pom.xml",
+        "version": "5.10.2"
+      }
+    ],
+    "vits": []
+  },
+  "sample/package.json": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "package.json",
+      "filename": "package.json",
+      "id": "<generated-id>",
+      "itemCount": 7,
+      "sizeBytes": 314,
+      "summary": "7 npm packages (4 runtime, 3 dev)"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "axios",
+        "rawVersion": "^1.5.1",
+        "scope": "runtime",
+        "sourceFile": "package.json",
+        "sourceType": "package.json",
+        "version": "1.5.1"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "express",
+        "rawVersion": "4.18.2",
+        "scope": "runtime",
+        "sourceFile": "package.json",
+        "sourceType": "package.json",
+        "version": "4.18.2"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "jsonwebtoken",
+        "rawVersion": "8.5.1",
+        "scope": "runtime",
+        "sourceFile": "package.json",
+        "sourceType": "package.json",
+        "version": "8.5.1"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "lodash",
+        "rawVersion": "4.17.21",
+        "scope": "runtime",
+        "sourceFile": "package.json",
+        "sourceType": "package.json",
+        "version": "4.17.21"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "minimist",
+        "rawVersion": "1.2.5",
+        "scope": "dev",
+        "sourceFile": "package.json",
+        "sourceType": "package.json",
+        "version": "1.2.5"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "typescript",
+        "rawVersion": "5.6.3",
+        "scope": "dev",
+        "sourceFile": "package.json",
+        "sourceType": "package.json",
+        "version": "5.6.3"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "vitest",
+        "rawVersion": "2.1.4",
+        "scope": "dev",
+        "sourceFile": "package.json",
+        "sourceType": "package.json",
+        "version": "2.1.4"
+      }
+    ],
+    "vits": []
+  },
+  "sample/requirements.txt": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "requirements.txt",
+      "filename": "requirements.txt",
+      "id": "<generated-id>",
+      "itemCount": 5,
+      "sizeBytes": 123,
+      "summary": "5 PyPI requirements parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "lineNumber": 2,
+        "name": "cryptography",
+        "rawVersion": "==41.0.7",
+        "scope": "runtime",
+        "sourceFile": "requirements.txt",
+        "sourceType": "requirements.txt",
+        "version": "41.0.7"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "lineNumber": 3,
+        "name": "urllib3",
+        "rawVersion": "==2.0.7",
+        "scope": "runtime",
+        "sourceFile": "requirements.txt",
+        "sourceType": "requirements.txt",
+        "version": "2.0.7"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "lineNumber": 4,
+        "name": "jinja2",
+        "rawVersion": "==3.1.3",
+        "scope": "runtime",
+        "sourceFile": "requirements.txt",
+        "sourceType": "requirements.txt",
+        "version": "3.1.3"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "lineNumber": 5,
+        "name": "requests",
+        "rawVersion": "==2.32.3",
+        "scope": "runtime",
+        "sourceFile": "requirements.txt",
+        "sourceType": "requirements.txt",
+        "version": "2.32.3"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "lineNumber": 6,
+        "name": "pydantic",
+        "rawVersion": "==2.9.2",
+        "scope": "runtime",
+        "sourceFile": "requirements.txt",
+        "sourceType": "requirements.txt",
+        "version": "2.9.2"
+      }
+    ],
+    "vits": []
+  },
+  "sample/Dockerfile": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "Dockerfile",
+      "filename": "Dockerfile",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 374,
+      "summary": "2 Docker FROM base images extracted"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Docker",
+        "id": "<generated-id>",
+        "lineNumber": 2,
+        "name": "node",
+        "rawVersion": "node:16-alpine",
+        "scope": "runtime",
+        "sourceFile": "Dockerfile",
+        "sourceType": "Dockerfile",
+        "stageName": "frontend-builder",
+        "version": "16-alpine"
+      },
+      {
+        "ecosystem": "Docker",
+        "id": "<generated-id>",
+        "lineNumber": 9,
+        "name": "openjdk",
+        "rawVersion": "openjdk:11-jre-slim",
+        "scope": "runtime",
+        "sourceFile": "Dockerfile",
+        "sourceType": "Dockerfile",
+        "stageName": "runtime",
+        "version": "11-jre-slim"
+      }
+    ],
+    "vits": []
+  },
+  "sample/servicenow-vit-export.csv": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "servicenow-vit",
+      "filename": "servicenow-vit-export.csv",
+      "id": "<generated-id>",
+      "itemCount": 6,
+      "sizeBytes": 997,
+      "summary": "6 issue / tracker records parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [],
+    "vits": [
+      {
+        "assignmentGroup": "Payments-Core-AppSec",
+        "configurationItem": "prod-ledger-core-svc-01",
+        "cveId": "CVE-2021-44228",
+        "detectedVersion": "2.14.1",
+        "dueDate": "2026-12-08",
+        "ecosystem": "Maven",
+        "firstFound": "2026-10-28",
+        "fixedVersion": "2.17.1",
+        "id": "<generated-id>",
+        "packageName": "org.apache.logging.log4j:log4j-core",
+        "riskRating": "CRITICAL",
+        "sourceFile": "servicenow-vit-export.csv",
+        "state": "Open",
+        "vitNumber": "VIT0041821"
+      },
+      {
+        "assignmentGroup": "Payments-Core-AppSec",
+        "configurationItem": "prod-ledger-core-svc-01",
+        "cveId": "CVE-2022-1471",
+        "detectedVersion": "1.33",
+        "dueDate": "2026-12-22",
+        "ecosystem": "Maven",
+        "firstFound": "2026-11-12",
+        "fixedVersion": "2.0",
+        "id": "<generated-id>",
+        "packageName": "org.yaml:snakeyaml",
+        "riskRating": "CRITICAL",
+        "sourceFile": "servicenow-vit-export.csv",
+        "state": "Under Investigation",
+        "vitNumber": "VIT0041845"
+      },
+      {
+        "assignmentGroup": "Payments-Platform-SRE",
+        "configurationItem": "prod-ledger-core-svc-01",
+        "cveId": "CVE-2023-44487",
+        "detectedVersion": "4.1.94.Final",
+        "dueDate": "2026-12-26",
+        "ecosystem": "Maven",
+        "firstFound": "2026-11-18",
+        "fixedVersion": "4.1.100.Final",
+        "id": "<generated-id>",
+        "packageName": "io.netty:netty-codec-http2",
+        "riskRating": "HIGH",
+        "sourceFile": "servicenow-vit-export.csv",
+        "state": "Open",
+        "vitNumber": "VIT0041904"
+      },
+      {
+        "assignmentGroup": "Web-Experience-Eng",
+        "configurationItem": "prod-payments-portal-bff",
+        "cveId": "CVE-2022-23529",
+        "detectedVersion": "8.5.1",
+        "dueDate": "2027-01-05",
+        "firstFound": "2026-11-24",
+        "fixedVersion": "9.0.0",
+        "id": "<generated-id>",
+        "packageName": "jsonwebtoken",
+        "riskRating": "HIGH",
+        "sourceFile": "servicenow-vit-export.csv",
+        "state": "Open",
+        "vitNumber": "VIT0041932"
+      },
+      {
+        "assignmentGroup": "Web-Experience-Eng",
+        "configurationItem": "prod-payments-portal-bff",
+        "cveId": "CVE-2021-23337",
+        "detectedVersion": "4.17.15",
+        "dueDate": "2026-12-12",
+        "firstFound": "2026-11-01",
+        "fixedVersion": "4.17.21",
+        "id": "<generated-id>",
+        "packageName": "lodash",
+        "riskRating": "HIGH",
+        "sourceFile": "servicenow-vit-export.csv",
+        "state": "Awaiting Implementation",
+        "vitNumber": "VIT0041988"
+      },
+      {
+        "assignmentGroup": "ML-Risk-Engineering",
+        "configurationItem": "prod-fraud-ml-sidecar",
+        "cveId": "CVE-2024-26130",
+        "detectedVersion": "41.0.7",
+        "dueDate": "2027-01-12",
+        "firstFound": "2026-12-02",
+        "fixedVersion": "42.0.4",
+        "id": "<generated-id>",
+        "packageName": "cryptography",
+        "riskRating": "HIGH",
+        "sourceFile": "servicenow-vit-export.csv",
+        "state": "Open",
+        "vitNumber": "VIT0042015"
+      }
+    ]
+  },
+  "sample/jfrog-xray-artifact-scan.json": {
+    "artifacts": [
+      {
+        "artifactName": "artifactory.meridian.internal/payments-docker-prod/ledger-core-service:4.11.8-rc2",
+        "cveId": "CVE-2022-1471",
+        "detectedVersion": "1.33",
+        "ecosystem": "Maven",
+        "fixedVersion": "2.0",
+        "id": "<generated-id>",
+        "packageName": "org.yaml:snakeyaml",
+        "scanner": "JFrog Xray",
+        "severity": "CRITICAL",
+        "sourceFile": "jfrog-xray-artifact-scan.json"
+      },
+      {
+        "artifactName": "artifactory.meridian.internal/payments-docker-prod/ledger-core-service:4.11.8-rc2",
+        "cveId": "CVE-2022-42003",
+        "detectedVersion": "2.13.4",
+        "ecosystem": "Maven",
+        "fixedVersion": "2.14.0",
+        "id": "<generated-id>",
+        "packageName": "com.fasterxml.jackson.core:jackson-databind",
+        "scanner": "JFrog Xray",
+        "severity": "HIGH",
+        "sourceFile": "jfrog-xray-artifact-scan.json"
+      },
+      {
+        "artifactName": "artifactory.meridian.internal/payments-docker-prod/ledger-core-service:4.11.8-rc2",
+        "cveId": "CVE-2021-44228",
+        "detectedVersion": "2.14.1",
+        "ecosystem": "Maven",
+        "fixedVersion": "2.17.1",
+        "id": "<generated-id>",
+        "packageName": "org.apache.logging.log4j:log4j-core",
+        "scanner": "JFrog Xray",
+        "severity": "CRITICAL",
+        "sourceFile": "jfrog-xray-artifact-scan.json"
+      },
+      {
+        "artifactName": "artifactory.meridian.internal/payments-docker-prod/ledger-core-service:4.11.8-rc2",
+        "cveId": "CVE-2021-23337",
+        "detectedVersion": "4.17.15",
+        "ecosystem": "npm",
+        "fixedVersion": "4.17.21",
+        "id": "<generated-id>",
+        "packageName": "lodash",
+        "scanner": "JFrog Xray",
+        "severity": "HIGH",
+        "sourceFile": "jfrog-xray-artifact-scan.json"
+      }
+    ],
+    "doc": {
+      "fileType": "jfrog-xray",
+      "filename": "jfrog-xray-artifact-scan.json",
+      "id": "<generated-id>",
+      "itemCount": 4,
+      "sizeBytes": 1941,
+      "summary": "4 artifact scan vulnerability records parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [],
+    "vits": []
+  },
+  "maven pom with properties and dependencyManagement": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "pom.xml",
+      "filename": "services/api/pom.xml",
+      "id": "<generated-id>",
+      "itemCount": 3,
+      "sizeBytes": 1050,
+      "summary": "3 Maven dependencies parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "org.springframework:spring-framework-bom",
+        "rawVersion": "${spring.version}",
+        "resolvedFromProperty": "${spring.version}",
+        "scope": "runtime",
+        "sourceFile": "services/api/pom.xml",
+        "sourceType": "pom.xml",
+        "version": "5.3.18"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "com.fasterxml.jackson.core:jackson-databind",
+        "rawVersion": "${jackson.version}",
+        "resolvedFromProperty": "${jackson.version}",
+        "scope": "runtime",
+        "sourceFile": "services/api/pom.xml",
+        "sourceType": "pom.xml",
+        "version": "2.13.0"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "junit:junit",
+        "rawVersion": "4.12",
+        "scope": "dev",
+        "sourceFile": "services/api/pom.xml",
+        "sourceType": "pom.xml",
+        "version": "4.12"
+      }
+    ],
+    "vits": []
+  },
+  "gradle groovy and kotlin dsl": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "build.gradle",
+      "filename": "build.gradle.kts",
+      "id": "<generated-id>",
+      "itemCount": 5,
+      "sizeBytes": 344,
+      "summary": "5 Gradle dependencies parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "lineNumber": 3,
+        "name": "org.apache.logging.log4j:log4j-core",
+        "rawVersion": "2.14.1",
+        "scope": "runtime",
+        "sourceFile": "build.gradle.kts",
+        "sourceType": "build.gradle",
+        "version": "2.14.1"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "lineNumber": 4,
+        "name": "com.google.guava:guava",
+        "rawVersion": "30.0-jre",
+        "scope": "runtime",
+        "sourceFile": "build.gradle.kts",
+        "sourceType": "build.gradle",
+        "version": "30.0-jre"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "lineNumber": 5,
+        "name": "org.yaml:snakeyaml",
+        "rawVersion": "1.33",
+        "scope": "runtime",
+        "sourceFile": "build.gradle.kts",
+        "sourceType": "build.gradle",
+        "version": "1.33"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "lineNumber": 6,
+        "name": "org.junit.jupiter:junit-jupiter",
+        "rawVersion": "5.9.2",
+        "scope": "dev",
+        "sourceFile": "build.gradle.kts",
+        "sourceType": "build.gradle",
+        "version": "5.9.2"
+      },
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "lineNumber": 7,
+        "name": "org.postgresql:postgresql",
+        "rawVersion": "42.3.1",
+        "scope": "runtime",
+        "sourceFile": "build.gradle.kts",
+        "sourceType": "build.gradle",
+        "version": "42.3.1"
+      }
+    ],
+    "vits": []
+  },
+  "csproj package references": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "csproj",
+      "filename": "src/Web/Web.csproj",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 334,
+      "summary": "2 .NET NuGet packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "NuGet",
+        "id": "<generated-id>",
+        "name": "Newtonsoft.Json",
+        "rawVersion": "12.0.1",
+        "scope": "runtime",
+        "sourceFile": "src/Web/Web.csproj",
+        "sourceType": "csproj",
+        "version": "12.0.1"
+      },
+      {
+        "ecosystem": "NuGet",
+        "id": "<generated-id>",
+        "name": "System.Text.Encodings.Web",
+        "rawVersion": "4.5.0",
+        "scope": "runtime",
+        "sourceFile": "src/Web/Web.csproj",
+        "sourceType": "csproj",
+        "version": "4.5.0"
+      }
+    ],
+    "vits": []
+  },
+  "package.json deps and devDeps": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "package.json",
+      "filename": "web/package.json",
+      "id": "<generated-id>",
+      "itemCount": 4,
+      "sizeBytes": 190,
+      "summary": "4 npm packages (3 runtime, 1 dev)"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "lodash",
+        "rawVersion": "^4.17.15",
+        "scope": "runtime",
+        "sourceFile": "web/package.json",
+        "sourceType": "package.json",
+        "version": "4.17.15"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "axios",
+        "rawVersion": "~0.21.0",
+        "scope": "runtime",
+        "sourceFile": "web/package.json",
+        "sourceType": "package.json",
+        "version": "0.21.0"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "express",
+        "rawVersion": "4.17.1",
+        "scope": "runtime",
+        "sourceFile": "web/package.json",
+        "sourceType": "package.json",
+        "version": "4.17.1"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "jest",
+        "rawVersion": "^26.0.0",
+        "scope": "dev",
+        "sourceFile": "web/package.json",
+        "sourceType": "package.json",
+        "version": "26.0.0"
+      }
+    ],
+    "vits": []
+  },
+  "package-lock v3 with nested node_modules": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "package-lock.json",
+      "filename": "package-lock.json",
+      "id": "<generated-id>",
+      "itemCount": 3,
+      "sizeBytes": 379,
+      "summary": "3 npm lockfile packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "lodash",
+        "rawVersion": "4.17.15",
+        "scope": "runtime",
+        "sourceFile": "package-lock.json",
+        "sourceType": "package-lock.json",
+        "version": "4.17.15"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "minimist",
+        "rawVersion": "1.2.0",
+        "scope": "dev",
+        "sourceFile": "package-lock.json",
+        "sourceType": "package-lock.json",
+        "version": "1.2.0"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "qs",
+        "rawVersion": "6.5.2",
+        "scope": "runtime",
+        "sourceFile": "package-lock.json",
+        "sourceType": "package-lock.json",
+        "version": "6.5.2"
+      }
+    ],
+    "vits": []
+  },
+  "package-lock v1 dependencies tree": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "package-lock.json",
+      "filename": "legacy/package-lock.json",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 249,
+      "summary": "2 npm lockfile packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "handlebars",
+        "rawVersion": "4.0.11",
+        "scope": "runtime",
+        "sourceFile": "legacy/package-lock.json",
+        "sourceType": "package-lock.json",
+        "version": "4.0.11"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "minimist",
+        "rawVersion": "0.0.8",
+        "scope": "dev",
+        "sourceFile": "legacy/package-lock.json",
+        "sourceType": "package-lock.json",
+        "version": "0.0.8"
+      }
+    ],
+    "vits": []
+  },
+  "pnpm lockfile": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "pnpm-lock.yaml",
+      "filename": "pnpm-lock.yaml",
+      "id": "<generated-id>",
+      "itemCount": 3,
+      "sizeBytes": 324,
+      "summary": "3 pnpm lockfile packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "lodash",
+        "rawVersion": "4.17.20",
+        "scope": "runtime",
+        "sourceFile": "pnpm-lock.yaml",
+        "sourceType": "pnpm-lock.yaml",
+        "version": "4.17.20"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "@babel/traverse",
+        "rawVersion": "7.22.0",
+        "scope": "runtime",
+        "sourceFile": "pnpm-lock.yaml",
+        "sourceType": "pnpm-lock.yaml",
+        "version": "7.22.0"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "minimist",
+        "rawVersion": "1.2.5",
+        "scope": "runtime",
+        "sourceFile": "pnpm-lock.yaml",
+        "sourceType": "pnpm-lock.yaml",
+        "version": "1.2.5"
+      }
+    ],
+    "vits": []
+  },
+  "yarn v1 lockfile": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "yarn.lock",
+      "filename": "yarn.lock",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 327,
+      "summary": "2 Yarn lockfile packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "npm",
+        "id": "yarn-0-lodash-4.17.19",
+        "lineNumber": 5,
+        "name": "lodash",
+        "scope": "runtime",
+        "sourceFile": "yarn.lock",
+        "sourceType": "yarn.lock",
+        "version": "4.17.19"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "yarn-1-@types/node-14.18.0",
+        "lineNumber": 9,
+        "name": "@types/node",
+        "scope": "runtime",
+        "sourceFile": "yarn.lock",
+        "sourceType": "yarn.lock",
+        "version": "14.18.0"
+      }
+    ],
+    "vits": []
+  },
+  "bun.lock jsonc with trailing commas": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "bun.lock",
+      "filename": "bun.lock",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 257,
+      "summary": "2 Bun lockfile packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "zod",
+        "rawVersion": "3.22.2",
+        "scope": "runtime",
+        "sourceFile": "bun.lock",
+        "sourceType": "bun.lock",
+        "version": "3.22.2"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "@scope/pkg",
+        "rawVersion": "1.0.0",
+        "scope": "runtime",
+        "sourceFile": "bun.lock",
+        "sourceType": "bun.lock",
+        "version": "1.0.0"
+      }
+    ],
+    "vits": []
+  },
+  "requirements with pins, ranges, extras, comments": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "requirements.txt",
+      "filename": "requirements-prod.txt",
+      "id": "<generated-id>",
+      "itemCount": 4,
+      "sizeBytes": 171,
+      "summary": "4 PyPI requirements parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "lineNumber": 2,
+        "name": "django",
+        "rawVersion": "==3.2.4",
+        "scope": "runtime",
+        "sourceFile": "requirements-prod.txt",
+        "sourceType": "requirements.txt",
+        "version": "3.2.4"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "lineNumber": 3,
+        "name": "requests",
+        "rawVersion": ">=2.25.0",
+        "scope": "runtime",
+        "sourceFile": "requirements-prod.txt",
+        "sourceType": "requirements.txt",
+        "version": "2.25.0"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "lineNumber": 4,
+        "name": "urllib3",
+        "rawVersion": "==1.26.4",
+        "scope": "runtime",
+        "sourceFile": "requirements-prod.txt",
+        "sourceType": "requirements.txt",
+        "version": "1.26.4"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "lineNumber": 7,
+        "name": "pyyaml",
+        "rawVersion": "==5.3.1",
+        "scope": "runtime",
+        "sourceFile": "requirements-prod.txt",
+        "sourceType": "requirements.txt",
+        "version": "5.3.1"
+      }
+    ],
+    "vits": []
+  },
+  "pyproject PEP 621 and poetry tables": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "pyproject.toml",
+      "filename": "pyproject.toml",
+      "id": "<generated-id>",
+      "itemCount": 3,
+      "sizeBytes": 203,
+      "summary": "3 pyproject.toml dependencies parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "PyPI",
+        "id": "pyproj-0-fastapi-0.95.0",
+        "lineNumber": 4,
+        "name": "fastapi",
+        "rawVersion": "0.95.0",
+        "scope": "runtime",
+        "sourceFile": "pyproject.toml",
+        "sourceType": "pyproject.toml",
+        "version": "0.95.0"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "pyproj-1-jinja2-2.11.2",
+        "lineNumber": 10,
+        "name": "jinja2",
+        "rawVersion": "2.11.2",
+        "scope": "runtime",
+        "sourceFile": "pyproject.toml",
+        "sourceType": "pyproject.toml",
+        "version": "2.11.2"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "pyproj-2-pytest-7.0",
+        "lineNumber": 13,
+        "name": "pytest",
+        "rawVersion": "^7.0",
+        "scope": "dev",
+        "sourceFile": "pyproject.toml",
+        "sourceType": "pyproject.toml",
+        "version": "7.0"
+      }
+    ],
+    "vits": []
+  },
+  "poetry lock": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "poetry.lock",
+      "filename": "poetry.lock",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 189,
+      "summary": "2 Poetry PyPI packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "name": "jinja2",
+        "rawVersion": "2.11.2",
+        "scope": "runtime",
+        "sourceFile": "poetry.lock",
+        "sourceType": "poetry.lock",
+        "version": "2.11.2"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "name": "pytest",
+        "rawVersion": "6.2.0",
+        "scope": "dev",
+        "sourceFile": "poetry.lock",
+        "sourceType": "poetry.lock",
+        "version": "6.2.0"
+      }
+    ],
+    "vits": []
+  },
+  "uv lock": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "uv.lock",
+      "filename": "uv.lock",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 215,
+      "summary": "2 uv lockfile PyPI packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "PyPI",
+        "id": "uv-0-cryptography-41.0.0",
+        "name": "cryptography",
+        "scope": "runtime",
+        "sourceFile": "uv.lock",
+        "sourceType": "uv.lock",
+        "version": "41.0.0"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "uv-1-svc-0.1.0",
+        "name": "svc",
+        "scope": "runtime",
+        "sourceFile": "uv.lock",
+        "sourceType": "uv.lock",
+        "version": "0.1.0"
+      }
+    ],
+    "vits": []
+  },
+  "go.mod with require block and indirect": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "go.mod",
+      "filename": "go.mod",
+      "id": "<generated-id>",
+      "itemCount": 3,
+      "sizeBytes": 180,
+      "summary": "3 Go modules parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Go",
+        "id": "<generated-id>",
+        "lineNumber": 6,
+        "name": "github.com/gin-gonic/gin",
+        "rawVersion": "v1.7.0",
+        "scope": "runtime",
+        "sourceFile": "go.mod",
+        "sourceType": "go.mod",
+        "version": "1.7.0"
+      },
+      {
+        "ecosystem": "Go",
+        "id": "<generated-id>",
+        "lineNumber": 7,
+        "name": "golang.org/x/net",
+        "rawVersion": "v0.0.0-20220127200216-cd36cc0744dd",
+        "scope": "dev",
+        "sourceFile": "go.mod",
+        "sourceType": "go.mod",
+        "version": "0.0.0-20220127200216-cd36cc0744dd"
+      },
+      {
+        "ecosystem": "Go",
+        "id": "<generated-id>",
+        "lineNumber": 10,
+        "name": "gopkg.in/yaml.v2",
+        "rawVersion": "v2.2.2",
+        "scope": "runtime",
+        "sourceFile": "go.mod",
+        "sourceType": "go.mod",
+        "version": "2.2.2"
+      }
+    ],
+    "vits": []
+  },
+  "Cargo.toml dependency forms": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "Cargo.toml",
+      "filename": "Cargo.toml",
+      "id": "<generated-id>",
+      "itemCount": 3,
+      "sizeBytes": 168,
+      "summary": "3 Cargo.toml Rust dependencies parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "crates.io",
+        "id": "cargotoml-0-serde-1.0.130",
+        "lineNumber": 6,
+        "name": "serde",
+        "rawVersion": "1.0.130",
+        "scope": "runtime",
+        "sourceFile": "Cargo.toml",
+        "sourceType": "Cargo.toml",
+        "version": "1.0.130"
+      },
+      {
+        "ecosystem": "crates.io",
+        "id": "cargotoml-1-tokio-1.18.0",
+        "lineNumber": 7,
+        "name": "tokio",
+        "rawVersion": "1.18.0",
+        "scope": "runtime",
+        "sourceFile": "Cargo.toml",
+        "sourceType": "Cargo.toml",
+        "version": "1.18.0"
+      },
+      {
+        "ecosystem": "crates.io",
+        "id": "cargotoml-2-criterion-0.3",
+        "lineNumber": 10,
+        "name": "criterion",
+        "rawVersion": "0.3",
+        "scope": "dev",
+        "sourceFile": "Cargo.toml",
+        "sourceType": "Cargo.toml",
+        "version": "0.3"
+      }
+    ],
+    "vits": []
+  },
+  "Cargo.lock": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "Cargo.lock",
+      "filename": "Cargo.lock",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 173,
+      "summary": "2 Rust crates parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "crates.io",
+        "id": "<generated-id>",
+        "name": "smallvec",
+        "rawVersion": "1.6.0",
+        "scope": "runtime",
+        "sourceFile": "Cargo.lock",
+        "sourceType": "Cargo.lock",
+        "version": "1.6.0"
+      },
+      {
+        "ecosystem": "crates.io",
+        "id": "<generated-id>",
+        "name": "engine",
+        "rawVersion": "0.1.0",
+        "scope": "runtime",
+        "sourceFile": "Cargo.lock",
+        "sourceType": "Cargo.lock",
+        "version": "0.1.0"
+      }
+    ],
+    "vits": []
+  },
+  "composer.lock": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "composer.lock",
+      "filename": "composer.lock",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 191,
+      "summary": "2 Composer Packagist packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Packagist",
+        "id": "composer-0-guzzlehttp/guzzle-7.4.0",
+        "name": "guzzlehttp/guzzle",
+        "rawVersion": "7.4.0",
+        "scope": "runtime",
+        "sourceFile": "composer.lock",
+        "sourceType": "composer.lock",
+        "version": "7.4.0"
+      },
+      {
+        "ecosystem": "Packagist",
+        "id": "composer-1-phpunit/phpunit-9.5.0",
+        "name": "phpunit/phpunit",
+        "rawVersion": "v9.5.0",
+        "scope": "dev",
+        "sourceFile": "composer.lock",
+        "sourceType": "composer.lock",
+        "version": "9.5.0"
+      }
+    ],
+    "vits": []
+  },
+  "Gemfile.lock": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "Gemfile.lock",
+      "filename": "Gemfile.lock",
+      "id": "<generated-id>",
+      "itemCount": 3,
+      "sizeBytes": 172,
+      "summary": "3 RubyGems lockfile gems parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "RubyGems",
+        "id": "gem-0-nokogiri-1.11.0",
+        "lineNumber": 4,
+        "name": "nokogiri",
+        "scope": "runtime",
+        "sourceFile": "Gemfile.lock",
+        "sourceType": "Gemfile.lock",
+        "version": "1.11.0"
+      },
+      {
+        "ecosystem": "RubyGems",
+        "id": "gem-1-rails-6.1.0",
+        "lineNumber": 6,
+        "name": "rails",
+        "scope": "runtime",
+        "sourceFile": "Gemfile.lock",
+        "sourceType": "Gemfile.lock",
+        "version": "6.1.0"
+      },
+      {
+        "ecosystem": "RubyGems",
+        "id": "gem-2-racc-1.5.2",
+        "lineNumber": 7,
+        "name": "racc",
+        "scope": "runtime",
+        "sourceFile": "Gemfile.lock",
+        "sourceType": "Gemfile.lock",
+        "version": "1.5.2"
+      }
+    ],
+    "vits": []
+  },
+  "github actions workflow": {
+    "artifacts": [
+      {
+        "artifactName": ".github/workflows/ci.yml",
+        "cveId": "GHA-UNPINNED-TAG",
+        "detectedVersion": "v2",
+        "ecosystem": "GitHub Actions",
+        "fixedVersion": "<40-char-commit-sha>",
+        "id": "gha-unpinned-1-actions/checkout",
+        "packageName": "actions/checkout",
+        "scanner": "Scanner JSON",
+        "severity": "MEDIUM",
+        "sourceFile": ".github/workflows/ci.yml"
+      }
+    ],
+    "doc": {
+      "fileType": "github-actions",
+      "filename": ".github/workflows/ci.yml",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 250,
+      "summary": "2 GitHub Actions + 1 supply-chain check"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "GitHub Actions",
+        "id": "gha-0-actions/checkout-v2",
+        "lineNumber": 7,
+        "name": "actions/checkout",
+        "rawVersion": "v2",
+        "scope": "runtime",
+        "sourceFile": ".github/workflows/ci.yml",
+        "sourceType": "github-actions",
+        "version": "v2"
+      },
+      {
+        "ecosystem": "GitHub Actions",
+        "id": "gha-1-actions/setup-node-0a44ba7841725637a19e28fa30b79a866c81b0a6",
+        "lineNumber": 8,
+        "name": "actions/setup-node",
+        "rawVersion": "0a44ba7841725637a19e28fa30b79a866c81b0a6",
+        "scope": "runtime",
+        "sourceFile": ".github/workflows/ci.yml",
+        "sourceType": "github-actions",
+        "version": "0a44ba7841725637a19e28fa30b79a866c81b0a6"
+      }
+    ],
+    "vits": []
+  },
+  "Dockerfile multi-stage": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "Dockerfile",
+      "filename": "deploy/Dockerfile.prod",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 113,
+      "summary": "2 Docker FROM base images extracted"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Docker",
+        "id": "<generated-id>",
+        "lineNumber": 1,
+        "name": "node",
+        "rawVersion": "node:14.15.0-alpine",
+        "scope": "runtime",
+        "sourceFile": "deploy/Dockerfile.prod",
+        "sourceType": "Dockerfile",
+        "stageName": "build",
+        "version": "14.15.0-alpine"
+      },
+      {
+        "ecosystem": "Docker",
+        "id": "<generated-id>",
+        "lineNumber": 3,
+        "name": "nginx",
+        "rawVersion": "nginx:1.19.0",
+        "scope": "runtime",
+        "sourceFile": "deploy/Dockerfile.prod",
+        "sourceType": "Dockerfile",
+        "version": "1.19.0"
+      }
+    ],
+    "vits": []
+  },
+  "kubernetes / compose image references": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "container-yaml",
+      "filename": "k8s/deployment.yaml",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 216,
+      "summary": "2 container images extracted from YAML"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Docker",
+        "id": "<generated-id>",
+        "lineNumber": 8,
+        "name": "nginx",
+        "rawVersion": "nginx:1.19.0",
+        "scope": "runtime",
+        "sourceFile": "k8s/deployment.yaml",
+        "sourceType": "container-yaml",
+        "version": "1.19.0"
+      },
+      {
+        "ecosystem": "Docker",
+        "id": "<generated-id>",
+        "lineNumber": 10,
+        "name": "quay.io/prometheus/node-exporter",
+        "rawVersion": "quay.io/prometheus/node-exporter:v1.0.0",
+        "scope": "runtime",
+        "sourceFile": "k8s/deployment.yaml",
+        "sourceType": "container-yaml",
+        "version": "v1.0.0"
+      }
+    ],
+    "vits": []
+  },
+  "terraform providers and modules": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "terraform-hcl",
+      "filename": "infra/main.tf",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 198,
+      "summary": "2 Terraform provider / modules parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Cloud / IaC",
+        "id": "<generated-id>",
+        "lineNumber": 3,
+        "name": "hashicorp/aws",
+        "rawVersion": "4.0.0",
+        "scope": "runtime",
+        "sourceFile": "infra/main.tf",
+        "sourceType": "terraform-hcl",
+        "version": "4.0.0"
+      },
+      {
+        "ecosystem": "Cloud / IaC",
+        "id": "<generated-id>",
+        "lineNumber": 10,
+        "name": "terraform-aws-modules/vpc/aws",
+        "rawVersion": "3.14.0",
+        "scope": "runtime",
+        "sourceFile": "infra/main.tf",
+        "sourceType": "terraform-hcl",
+        "version": "3.14.0"
+      }
+    ],
+    "vits": []
+  },
+  "CycloneDX JSON with purls": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "cyclonedx-sbom",
+      "filename": "bom.json",
+      "id": "<generated-id>",
+      "itemCount": 3,
+      "sizeBytes": 542,
+      "summary": "3 CycloneDX SBOM components parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "org.apache.logging.log4j:log4j-core",
+        "rawVersion": "2.14.1",
+        "scope": "runtime",
+        "sourceFile": "bom.json",
+        "sourceType": "cyclonedx-sbom",
+        "version": "2.14.1"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "lodash",
+        "rawVersion": "4.17.15",
+        "scope": "runtime",
+        "sourceFile": "bom.json",
+        "sourceType": "cyclonedx-sbom",
+        "version": "4.17.15"
+      },
+      {
+        "ecosystem": "PyPI",
+        "id": "<generated-id>",
+        "name": "requests",
+        "rawVersion": "2.19.0",
+        "scope": "runtime",
+        "sourceFile": "bom.json",
+        "sourceType": "cyclonedx-sbom",
+        "version": "2.19.0"
+      }
+    ],
+    "vits": []
+  },
+  "CycloneDX XML": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "cyclonedx-xml",
+      "filename": "bom.xml",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 477,
+      "summary": "2 CycloneDX XML SBOM components parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "org.yaml:snakeyaml",
+        "rawVersion": "1.33",
+        "scope": "runtime",
+        "sourceFile": "bom.xml",
+        "sourceType": "cyclonedx-xml",
+        "version": "1.33"
+      },
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "minimist",
+        "rawVersion": "1.2.0",
+        "scope": "runtime",
+        "sourceFile": "bom.xml",
+        "sourceType": "cyclonedx-xml",
+        "version": "1.2.0"
+      }
+    ],
+    "vits": []
+  },
+  "SPDX JSON": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "spdx-sbom",
+      "filename": "sbom.spdx.json",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 610,
+      "summary": "2 SPDX SBOM components parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "com.fasterxml.jackson.core:jackson-databind",
+        "rawVersion": "2.13.0",
+        "scope": "runtime",
+        "sourceFile": "sbom.spdx.json",
+        "sourceType": "spdx-sbom",
+        "version": "2.13.0"
+      },
+      {
+        "ecosystem": "Go",
+        "id": "<generated-id>",
+        "name": "golang.org/x/text",
+        "rawVersion": "v0.3.6",
+        "scope": "runtime",
+        "sourceFile": "sbom.spdx.json",
+        "sourceType": "spdx-sbom",
+        "version": "0.3.6"
+      }
+    ],
+    "vits": []
+  },
+  "OWASP Dependency-Check XML": {
+    "artifacts": [
+      {
+        "artifactName": "commons-text-1.9.jar",
+        "cveId": "CVE-2022-42889",
+        "detectedVersion": "1.9",
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "packageName": "org.apache.commons:commons-text",
+        "scanner": "OWASP Dependency-Check",
+        "severity": "CRITICAL",
+        "sourceFile": "dependency-check-report.xml"
+      }
+    ],
+    "doc": {
+      "fileType": "owasp-dc-xml",
+      "filename": "dependency-check-report.xml",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 654,
+      "summary": "1 OWASP Dependency-Check findings + 1 packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "org.apache.commons:commons-text",
+        "rawVersion": "1.9",
+        "scope": "runtime",
+        "sourceFile": "dependency-check-report.xml",
+        "sourceType": "owasp-dc-xml",
+        "version": "1.9"
+      }
+    ],
+    "vits": []
+  },
+  "Trivy JSON": {
+    "artifacts": [
+      {
+        "artifactName": "package-lock.json",
+        "cveId": "CVE-2021-23337",
+        "detectedVersion": "4.17.15",
+        "ecosystem": "npm",
+        "fixedVersion": "4.17.21",
+        "id": "<generated-id>",
+        "packageName": "lodash",
+        "scanner": "Trivy",
+        "severity": "HIGH",
+        "sourceFile": "trivy-report.json"
+      },
+      {
+        "artifactName": "alpine 3.12",
+        "cveId": "CVE-2022-0778",
+        "detectedVersion": "1.1.1g-r0",
+        "ecosystem": "Alpine",
+        "id": "<generated-id>",
+        "packageName": "openssl",
+        "scanner": "Trivy",
+        "severity": "HIGH",
+        "sourceFile": "trivy-report.json"
+      }
+    ],
+    "doc": {
+      "fileType": "trivy-json",
+      "filename": "trivy-report.json",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 701,
+      "summary": "2 Trivy findings + 2 packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "lodash",
+        "rawVersion": "4.17.15",
+        "scope": "runtime",
+        "sourceFile": "package-lock.json",
+        "sourceType": "trivy-json",
+        "version": "4.17.15"
+      },
+      {
+        "ecosystem": "Alpine",
+        "id": "<generated-id>",
+        "name": "openssl",
+        "rawVersion": "1.1.1g-r0",
+        "scope": "runtime",
+        "sourceFile": "alpine 3.12",
+        "sourceType": "trivy-json",
+        "version": "1.1.1g-r0"
+      }
+    ],
+    "vits": []
+  },
+  "Grype JSON": {
+    "artifacts": [
+      {
+        "artifactName": "grype.json",
+        "cveId": "GHSA-JFH8-C2JP-5V3Q",
+        "detectedVersion": "2.14.1",
+        "ecosystem": "Maven",
+        "fixedVersion": "2.15.0",
+        "id": "<generated-id>",
+        "packageName": "org.apache.logging.log4j:log4j-core",
+        "scanner": "Grype",
+        "severity": "CRITICAL",
+        "sourceFile": "grype.json"
+      }
+    ],
+    "doc": {
+      "fileType": "grype-json",
+      "filename": "grype.json",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 507,
+      "summary": "1 Grype findings + 1 packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Maven",
+        "id": "<generated-id>",
+        "name": "org.apache.logging.log4j:log4j-core",
+        "rawVersion": "2.14.1",
+        "scope": "runtime",
+        "sourceFile": "grype.json",
+        "sourceType": "grype-json",
+        "version": "2.14.1"
+      }
+    ],
+    "vits": []
+  },
+  "SARIF from code scanner": {
+    "artifacts": [
+      {
+        "artifactName": "Snyk Open Source: package.json",
+        "cveId": "SNYK-JS-LODASH-567746",
+        "detectedVersion": "",
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "packageName": "package.json",
+        "scanner": "SARIF",
+        "severity": "HIGH",
+        "sourceFile": "results.sarif"
+      }
+    ],
+    "doc": {
+      "fileType": "sarif",
+      "filename": "results.sarif",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 988,
+      "summary": "1 SARIF 2.1.0 findings parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [],
+    "vits": []
+  },
+  "npm audit v2 json": {
+    "artifacts": [
+      {
+        "artifactName": "npm-audit.json",
+        "cveId": "GHSA-XVCH-5GV4-984H",
+        "detectedVersion": "1.2.6",
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "packageName": "minimist",
+        "scanner": "npm audit",
+        "severity": "CRITICAL",
+        "sourceFile": "npm-audit.json"
+      }
+    ],
+    "doc": {
+      "fileType": "scanner-json",
+      "filename": "npm-audit.json",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 370,
+      "summary": "1 scanner JSON findings + 0 packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [],
+    "vits": []
+  },
+  "Snyk CLI json": {
+    "artifacts": [
+      {
+        "artifactName": "snyk.json",
+        "cveId": "CVE-2022-1471",
+        "detectedVersion": "1.33",
+        "ecosystem": "npm",
+        "fixedVersion": "2.0",
+        "id": "<generated-id>",
+        "packageName": "org.yaml:snakeyaml",
+        "scanner": "Snyk",
+        "severity": "HIGH",
+        "sourceFile": "snyk.json"
+      }
+    ],
+    "doc": {
+      "fileType": "scanner-json",
+      "filename": "snyk.json",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 346,
+      "summary": "1 scanner JSON findings + 1 packages parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "org.yaml:snakeyaml",
+        "rawVersion": "1.33",
+        "scope": "runtime",
+        "sourceFile": "snyk.json",
+        "sourceType": "scanner-json",
+        "version": "1.33"
+      }
+    ],
+    "vits": []
+  },
+  "JFrog Xray artifact scan": {
+    "artifacts": [
+      {
+        "artifactName": "xray.json",
+        "cveId": "CVE-2021-44228",
+        "detectedVersion": "2.14.1",
+        "ecosystem": "Maven",
+        "fixedVersion": "[2.17.1]",
+        "id": "<generated-id>",
+        "packageName": "org.apache.logging.log4j:log4j-core",
+        "scanner": "JFrog Xray",
+        "severity": "CRITICAL",
+        "sourceFile": "xray.json"
+      }
+    ],
+    "doc": {
+      "fileType": "jfrog-xray",
+      "filename": "xray.json",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 410,
+      "summary": "1 artifact scan vulnerability records parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [],
+    "vits": []
+  },
+  "Prisma Cloud scan": {
+    "artifacts": [
+      {
+        "artifactName": "acme/web:1.0",
+        "cveId": "CVE-2022-22965",
+        "detectedVersion": "5.3.17",
+        "ecosystem": "Docker",
+        "fixedVersion": "5.3.18",
+        "id": "<generated-id>",
+        "packageName": "spring-beans",
+        "scanner": "Prisma Cloud",
+        "severity": "CRITICAL",
+        "sourceFile": "prisma.json"
+      }
+    ],
+    "doc": {
+      "fileType": "prisma-cloud",
+      "filename": "prisma.json",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 374,
+      "summary": "1 container scan vulnerability records parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [],
+    "vits": []
+  },
+  "CISA KEV catalog": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "cisa-kev",
+      "filename": "known_exploited_vulnerabilities.json",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 505,
+      "summary": "CISA KEV v2026.01.01 (1 CVEs)"
+    },
+    "kevCatalog": {
+      "catalogVersion": "2026.01.01",
+      "count": 1,
+      "dateReleased": "2026-01-01T00:00:00.000Z",
+      "title": "CISA Catalog of Known Exploited Vulnerabilities",
+      "vulnerabilities": [
+        {
+          "cveID": "CVE-2021-44228",
+          "dateAdded": "2021-12-10",
+          "dueDate": "2021-12-24",
+          "knownRansomwareCampaignUse": "Known",
+          "product": "Log4j2",
+          "requiredAction": "Patch",
+          "shortDescription": "RCE",
+          "vendorProject": "Apache",
+          "vulnerabilityName": "Log4Shell"
+        }
+      ]
+    },
+    "ok": true,
+    "packages": [],
+    "vits": []
+  },
+  "generic vulnerability CSV with quoted fields": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "servicenow-vit",
+      "filename": "qualys-export.csv",
+      "id": "<generated-id>",
+      "itemCount": 2,
+      "sizeBytes": 244,
+      "summary": "2 issue / tracker records parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [],
+    "vits": [
+      {
+        "assignmentGroup": "AppSec",
+        "configurationItem": "web-01",
+        "cveId": "CVE-2021-44228",
+        "detectedVersion": "",
+        "id": "<generated-id>",
+        "packageName": "",
+        "riskRating": "CRITICAL",
+        "sourceFile": "qualys-export.csv",
+        "state": "Open",
+        "vitNumber": "VIT0010001"
+      },
+      {
+        "assignmentGroup": "Platform",
+        "configurationItem": "api-02",
+        "cveId": "CVE-2022-22965",
+        "detectedVersion": "",
+        "id": "<generated-id>",
+        "packageName": "",
+        "riskRating": "HIGH",
+        "sourceFile": "qualys-export.csv",
+        "state": "In Progress",
+        "vitNumber": "VIT0010002"
+      }
+    ]
+  },
+  "ServiceNow JSON records": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "servicenow-vit",
+      "filename": "snow-records.json",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 271,
+      "summary": "1 issue / tracker records parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [],
+    "vits": [
+      {
+        "assignmentGroup": "Data",
+        "configurationItem": "batch-03",
+        "cveId": "CVE-2022-42889",
+        "detectedVersion": "",
+        "id": "<generated-id>",
+        "packageName": "",
+        "riskRating": "CRITICAL",
+        "sourceFile": "snow-records.json",
+        "state": "Open",
+        "vitNumber": "VIT0020001"
+      }
+    ]
+  },
+  "content-only detection: go.mod without filename hint": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "go.mod",
+      "filename": "upload.txt",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 73,
+      "summary": "1 Go modules parsed"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Go",
+        "id": "<generated-id>",
+        "lineNumber": 5,
+        "name": "github.com/sirupsen/logrus",
+        "rawVersion": "v1.8.0",
+        "scope": "runtime",
+        "sourceFile": "upload.txt",
+        "sourceType": "go.mod",
+        "version": "1.8.0"
+      }
+    ],
+    "vits": []
+  },
+  "content-only detection: Dockerfile FROM line": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "Dockerfile",
+      "filename": "build-recipe",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 43,
+      "summary": "1 Docker FROM base image extracted"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "Docker",
+        "id": "<generated-id>",
+        "lineNumber": 1,
+        "name": "python",
+        "rawVersion": "python:3.8-slim",
+        "scope": "runtime",
+        "sourceFile": "build-recipe",
+        "sourceType": "Dockerfile",
+        "version": "3.8-slim"
+      }
+    ],
+    "vits": []
+  },
+  "prototype-pollution keys in package.json are ignored": {
+    "artifacts": [],
+    "doc": {
+      "fileType": "package.json",
+      "filename": "evil/package.json",
+      "id": "<generated-id>",
+      "itemCount": 1,
+      "sizeBytes": 79,
+      "summary": "1 npm packages (1 runtime, 0 dev)"
+    },
+    "kevCatalog": null,
+    "ok": true,
+    "packages": [
+      {
+        "ecosystem": "npm",
+        "id": "<generated-id>",
+        "name": "left-pad",
+        "rawVersion": "1.3.0",
+        "scope": "runtime",
+        "sourceFile": "evil/package.json",
+        "sourceType": "package.json",
+        "version": "1.3.0"
+      }
+    ],
+    "vits": []
+  }
+}

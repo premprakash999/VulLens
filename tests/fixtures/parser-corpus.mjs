@@ -1,0 +1,629 @@
+/**
+ * Representative input for every supported SourceFileType, used by the parser golden test.
+ * Each entry is run through parseSingleDocument(); the normalized output is pinned in
+ * tests/fixtures/parser-golden.json so refactors of src/lib/parsers* cannot change behaviour.
+ *
+ * `expectType` documents (and the test asserts) what auto-detection must resolve to.
+ */
+import { SAMPLE_ENTERPRISE_FILES } from '@/src/data/sample-sandbox';
+
+const json = (v) => JSON.stringify(v, null, 2);
+
+export const PARSER_CORPUS = [
+  // ---------------------------------------------------------------- built-in demo files
+  ...SAMPLE_ENTERPRISE_FILES.map((f) => ({ name: `sample/${f.filename}`, filename: f.filename, content: f.content })),
+
+  // ---------------------------------------------------------------- JVM
+  {
+    name: 'maven pom with properties and dependencyManagement',
+    filename: 'services/api/pom.xml',
+    expectType: 'pom.xml',
+    content: `<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.acme</groupId>
+  <artifactId>api</artifactId>
+  <version>1.0.0</version>
+  <properties>
+    <jackson.version>2.13.0</jackson.version>
+    <spring.version>5.3.18</spring.version>
+  </properties>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework</groupId>
+        <artifactId>spring-framework-bom</artifactId>
+        <version>\${spring.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>\${jackson.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>junit</groupId>
+      <artifactId>junit</artifactId>
+      <version>4.12</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>`,
+  },
+  {
+    name: 'gradle groovy and kotlin dsl',
+    filename: 'build.gradle.kts',
+    expectType: 'build.gradle',
+    content: `plugins { id("org.springframework.boot") version "3.1.0" }
+dependencies {
+    implementation("org.apache.logging.log4j:log4j-core:2.14.1")
+    implementation 'com.google.guava:guava:30.0-jre'
+    api("org.yaml:snakeyaml:1.33")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.9.2")
+    runtimeOnly("org.postgresql:postgresql:42.3.1")
+}`,
+  },
+
+  // ---------------------------------------------------------------- .NET
+  {
+    name: 'csproj package references',
+    filename: 'src/Web/Web.csproj',
+    expectType: 'csproj',
+    content: `<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="12.0.1" />
+    <PackageReference Include="System.Text.Encodings.Web">
+      <Version>4.5.0</Version>
+    </PackageReference>
+  </ItemGroup>
+</Project>`,
+  },
+
+  // ---------------------------------------------------------------- JavaScript
+  {
+    name: 'package.json deps and devDeps',
+    filename: 'web/package.json',
+    expectType: 'package.json',
+    content: json({
+      name: 'web',
+      version: '1.0.0',
+      dependencies: { lodash: '^4.17.15', axios: '~0.21.0', express: '4.17.1' },
+      devDependencies: { jest: '^26.0.0' },
+    }),
+  },
+  {
+    name: 'package-lock v3 with nested node_modules',
+    filename: 'package-lock.json',
+    expectType: 'package-lock.json',
+    content: json({
+      name: 'web',
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'web', dependencies: { lodash: '^4.17.15' } },
+        'node_modules/lodash': { version: '4.17.15' },
+        'node_modules/minimist': { version: '1.2.0', dev: true },
+        'node_modules/a/node_modules/qs': { version: '6.5.2' },
+      },
+    }),
+  },
+  {
+    name: 'package-lock v1 dependencies tree',
+    filename: 'legacy/package-lock.json',
+    expectType: 'package-lock.json',
+    content: json({
+      name: 'legacy',
+      lockfileVersion: 1,
+      dependencies: {
+        handlebars: { version: '4.0.11', requires: { minimist: '0.0.8' } },
+        minimist: { version: '0.0.8', dev: true },
+      },
+    }),
+  },
+  {
+    name: 'pnpm lockfile',
+    filename: 'pnpm-lock.yaml',
+    expectType: 'pnpm-lock.yaml',
+    content: `lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      lodash:
+        specifier: ^4.17.20
+        version: 4.17.20
+
+packages:
+
+  lodash@4.17.20:
+    resolution: {integrity: sha512-abc}
+
+  '@babel/traverse@7.22.0':
+    resolution: {integrity: sha512-def}
+
+  /minimist/1.2.5:
+    resolution: {integrity: sha512-ghi}
+`,
+  },
+  {
+    name: 'yarn v1 lockfile',
+    filename: 'yarn.lock',
+    expectType: 'yarn.lock',
+    content: `# THIS IS AN AUTOGENERATED FILE. DO NOT EDIT THIS FILE DIRECTLY.
+# yarn lockfile v1
+
+
+lodash@^4.17.15, lodash@^4.17.19:
+  version "4.17.19"
+  resolved "https://registry.yarnpkg.com/lodash/-/lodash-4.17.19.tgz"
+
+"@types/node@^14.0.0":
+  version "14.18.0"
+  resolved "https://registry.yarnpkg.com/@types/node/-/node-14.18.0.tgz"
+`,
+  },
+  {
+    name: 'bun.lock jsonc with trailing commas',
+    filename: 'bun.lock',
+    expectType: 'bun.lock',
+    content: `{
+  // bun lockfile
+  "lockfileVersion": 1,
+  "workspaces": { "": { "name": "app", "dependencies": { "zod": "^3.22.0", }, }, },
+  "packages": {
+    "zod": ["zod@3.22.2", "", {}, "sha512-x"],
+    "@scope/pkg": ["@scope/pkg@1.0.0", "", {}, "sha512-y"],
+  },
+}`,
+  },
+
+  // ---------------------------------------------------------------- Python
+  {
+    name: 'requirements with pins, ranges, extras, comments',
+    filename: 'requirements-prod.txt',
+    expectType: 'requirements.txt',
+    content: `# production deps
+Django==3.2.4
+requests>=2.25.0
+urllib3[secure]==1.26.4  # pinned
+-r base.txt
+--index-url https://pypi.org/simple
+PyYAML==5.3.1 ; python_version >= "3.6"
+`,
+  },
+  {
+    name: 'pyproject PEP 621 and poetry tables',
+    filename: 'pyproject.toml',
+    expectType: 'pyproject.toml',
+    content: `[project]
+name = "svc"
+dependencies = [
+  "fastapi==0.95.0",
+  "pydantic>=1.10,<2",
+]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+jinja2 = "2.11.2"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^7.0"
+`,
+  },
+  {
+    name: 'poetry lock',
+    filename: 'poetry.lock',
+    expectType: 'poetry.lock',
+    content: `[[package]]
+name = "jinja2"
+version = "2.11.2"
+description = "A very fast and expressive template engine."
+category = "main"
+
+[[package]]
+name = "pytest"
+version = "6.2.0"
+category = "dev"
+`,
+  },
+  {
+    name: 'uv lock',
+    filename: 'uv.lock',
+    expectType: 'uv.lock',
+    content: `version = 1
+requires-python = ">=3.11"
+
+[[package]]
+name = "cryptography"
+version = "41.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "svc"
+version = "0.1.0"
+source = { editable = "." }
+`,
+  },
+
+  // ---------------------------------------------------------------- Go / Rust / PHP / Ruby
+  {
+    name: 'go.mod with require block and indirect',
+    filename: 'go.mod',
+    expectType: 'go.mod',
+    content: `module github.com/acme/svc
+
+go 1.21
+
+require (
+	github.com/gin-gonic/gin v1.7.0
+	golang.org/x/net v0.0.0-20220127200216-cd36cc0744dd // indirect
+)
+
+require gopkg.in/yaml.v2 v2.2.2
+`,
+  },
+  {
+    name: 'Cargo.toml dependency forms',
+    filename: 'Cargo.toml',
+    expectType: 'Cargo.toml',
+    content: `[package]
+name = "engine"
+version = "0.1.0"
+
+[dependencies]
+serde = "1.0.130"
+tokio = { version = "1.18.0", features = ["full"] }
+
+[dev-dependencies]
+criterion = "0.3"
+`,
+  },
+  {
+    name: 'Cargo.lock',
+    filename: 'Cargo.lock',
+    expectType: 'Cargo.lock',
+    content: `version = 3
+
+[[package]]
+name = "smallvec"
+version = "1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "engine"
+version = "0.1.0"
+`,
+  },
+  {
+    name: 'composer.lock',
+    filename: 'composer.lock',
+    expectType: 'composer.lock',
+    content: json({
+      packages: [{ name: 'guzzlehttp/guzzle', version: '7.4.0' }],
+      'packages-dev': [{ name: 'phpunit/phpunit', version: 'v9.5.0' }],
+    }),
+  },
+  {
+    name: 'Gemfile.lock',
+    filename: 'Gemfile.lock',
+    expectType: 'Gemfile.lock',
+    content: `GEM
+  remote: https://rubygems.org/
+  specs:
+    nokogiri (1.11.0)
+      racc (~> 1.4)
+    rails (6.1.0)
+    racc (1.5.2)
+
+PLATFORMS
+  ruby
+
+DEPENDENCIES
+  rails (= 6.1.0)
+`,
+  },
+
+  // ---------------------------------------------------------------- CI / containers / IaC
+  {
+    name: 'github actions workflow',
+    filename: '.github/workflows/ci.yml',
+    expectType: 'github-actions',
+    content: `name: CI
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - uses: actions/setup-node@0a44ba7841725637a19e28fa30b79a866c81b0a6 # v4
+      - uses: docker://alpine:3.12
+      - uses: ./local-action
+`,
+  },
+  {
+    name: 'Dockerfile multi-stage',
+    filename: 'deploy/Dockerfile.prod',
+    expectType: 'Dockerfile',
+    content: `FROM node:14.15.0-alpine AS build
+RUN npm ci
+FROM nginx:1.19.0
+COPY --from=build /app/dist /usr/share/nginx/html
+`,
+  },
+  {
+    name: 'kubernetes / compose image references',
+    filename: 'k8s/deployment.yaml',
+    expectType: 'container-yaml',
+    content: `apiVersion: apps/v1
+kind: Deployment
+spec:
+  template:
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.19.0
+        - name: sidecar
+          image: "quay.io/prometheus/node-exporter:v1.0.0"
+`,
+  },
+  {
+    name: 'terraform providers and modules',
+    filename: 'infra/main.tf',
+    expectType: 'terraform-hcl',
+    content: `terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "4.0.0"
+    }
+  }
+}
+
+module "vpc" {
+  source  = "terraform-aws-modules/vpc/aws"
+  version = "3.14.0"
+}
+`,
+  },
+
+  // ---------------------------------------------------------------- SBOMs
+  {
+    name: 'CycloneDX JSON with purls',
+    filename: 'bom.json',
+    expectType: 'cyclonedx-sbom',
+    content: json({
+      bomFormat: 'CycloneDX',
+      specVersion: '1.5',
+      components: [
+        { type: 'library', name: 'log4j-core', group: 'org.apache.logging.log4j', version: '2.14.1', purl: 'pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1' },
+        { type: 'library', name: 'lodash', version: '4.17.15', purl: 'pkg:npm/lodash@4.17.15' },
+        { type: 'library', name: 'requests', version: '2.19.0', purl: 'pkg:pypi/requests@2.19.0' },
+      ],
+    }),
+  },
+  {
+    name: 'CycloneDX XML',
+    filename: 'bom.xml',
+    expectType: 'cyclonedx-xml',
+    content: `<?xml version="1.0" encoding="UTF-8"?>
+<bom xmlns="http://cyclonedx.org/schema/bom/1.4" version="1">
+  <components>
+    <component type="library">
+      <group>org.yaml</group>
+      <name>snakeyaml</name>
+      <version>1.33</version>
+      <purl>pkg:maven/org.yaml/snakeyaml@1.33</purl>
+    </component>
+    <component type="library">
+      <name>minimist</name>
+      <version>1.2.0</version>
+      <purl>pkg:npm/minimist@1.2.0</purl>
+    </component>
+  </components>
+</bom>`,
+  },
+  {
+    name: 'SPDX JSON',
+    filename: 'sbom.spdx.json',
+    expectType: 'spdx-sbom',
+    content: json({
+      spdxVersion: 'SPDX-2.3',
+      name: 'app',
+      packages: [
+        {
+          name: 'jackson-databind',
+          versionInfo: '2.13.0',
+          externalRefs: [{ referenceCategory: 'PACKAGE-MANAGER', referenceType: 'purl', referenceLocator: 'pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.13.0' }],
+        },
+        { name: 'golang.org/x/text', versionInfo: 'v0.3.6', externalRefs: [{ referenceType: 'purl', referenceLocator: 'pkg:golang/golang.org/x/text@v0.3.6' }] },
+      ],
+    }),
+  },
+
+  // ---------------------------------------------------------------- Scanner reports
+  {
+    name: 'OWASP Dependency-Check XML',
+    filename: 'dependency-check-report.xml',
+    expectType: 'owasp-dc-xml',
+    content: `<?xml version="1.0"?>
+<analysis xmlns="https://jeremylong.github.io/DependencyCheck/dependency-check.2.5.xsd">
+  <dependencies>
+    <dependency>
+      <fileName>commons-text-1.9.jar</fileName>
+      <identifiers>
+        <package><id>pkg:maven/org.apache.commons/commons-text@1.9</id></package>
+      </identifiers>
+      <vulnerabilities>
+        <vulnerability source="NVD">
+          <name>CVE-2022-42889</name>
+          <severity>CRITICAL</severity>
+          <cvssV3><baseScore>9.8</baseScore></cvssV3>
+          <description>Text4Shell</description>
+        </vulnerability>
+      </vulnerabilities>
+    </dependency>
+  </dependencies>
+</analysis>`,
+  },
+  {
+    name: 'Trivy JSON',
+    filename: 'trivy-report.json',
+    expectType: 'trivy-json',
+    content: json({
+      SchemaVersion: 2,
+      ArtifactName: 'acme/web:1.0',
+      Results: [
+        {
+          Target: 'package-lock.json',
+          Type: 'npm',
+          Vulnerabilities: [
+            { VulnerabilityID: 'CVE-2021-23337', PkgName: 'lodash', InstalledVersion: '4.17.15', FixedVersion: '4.17.21', Severity: 'HIGH', Title: 'Command injection' },
+          ],
+        },
+        {
+          Target: 'alpine 3.12',
+          Type: 'alpine',
+          Vulnerabilities: [{ VulnerabilityID: 'CVE-2022-0778', PkgName: 'openssl', InstalledVersion: '1.1.1g-r0', Severity: 'HIGH' }],
+        },
+      ],
+    }),
+  },
+  {
+    name: 'Grype JSON',
+    filename: 'grype.json',
+    expectType: 'grype-json',
+    content: json({
+      descriptor: { name: 'grype', version: '0.70.0' },
+      matches: [
+        {
+          vulnerability: { id: 'GHSA-jfh8-c2jp-5v3q', severity: 'Critical', fix: { versions: ['2.15.0'], state: 'fixed' } },
+          artifact: { name: 'log4j-core', version: '2.14.1', type: 'java-archive', purl: 'pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1' },
+        },
+      ],
+    }),
+  },
+  {
+    name: 'SARIF from code scanner',
+    filename: 'results.sarif',
+    expectType: 'sarif',
+    content: json({
+      version: '2.1.0',
+      $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+      runs: [
+        {
+          tool: { driver: { name: 'Snyk Open Source', rules: [{ id: 'SNYK-JS-LODASH-567746', shortDescription: { text: 'Prototype Pollution in lodash' }, properties: { 'security-severity': '7.5' } }] } },
+          results: [
+            {
+              ruleId: 'SNYK-JS-LODASH-567746',
+              level: 'error',
+              message: { text: 'This file introduces a vulnerable lodash package with a high severity vulnerability.' },
+              locations: [{ physicalLocation: { artifactLocation: { uri: 'package.json' } } }],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+  {
+    name: 'npm audit v2 json',
+    filename: 'npm-audit.json',
+    expectType: 'scanner-json',
+    content: json({
+      auditReportVersion: 2,
+      vulnerabilities: {
+        minimist: { name: 'minimist', severity: 'critical', range: '<1.2.6', fixAvailable: true, via: [{ source: 1179, title: 'Prototype Pollution', url: 'https://github.com/advisories/GHSA-xvch-5gv4-984h' }] },
+      },
+    }),
+  },
+  {
+    name: 'Snyk CLI json',
+    filename: 'snyk.json',
+    expectType: 'scanner-json',
+    content: json({
+      vulnerabilities: [
+        { id: 'SNYK-JAVA-ORGYAML-3152153', packageName: 'org.yaml:snakeyaml', version: '1.33', severity: 'high', title: 'Arbitrary Code Execution', identifiers: { CVE: ['CVE-2022-1471'] }, fixedIn: ['2.0'] },
+      ],
+    }),
+  },
+  {
+    name: 'JFrog Xray artifact scan',
+    filename: 'xray.json',
+    expectType: 'jfrog-xray',
+    content: json({
+      scanner: 'JFrog Xray',
+      vulnerabilities: [
+        { cves: [{ cve: 'CVE-2021-44228', cvss_v3_score: '10.0' }], severity: 'Critical', summary: 'Log4Shell', components: { 'gav://org.apache.logging.log4j:log4j-core:2.14.1': { fixed_versions: ['[2.17.1]'] } } },
+      ],
+    }),
+  },
+  {
+    name: 'Prisma Cloud scan',
+    filename: 'prisma.json',
+    expectType: 'prisma-cloud',
+    content: json({
+      scanner: 'Prisma Cloud',
+      results: [
+        { id: 'img-1', name: 'acme/web:1.0', vulnerabilities: [{ id: 'CVE-2022-22965', packageName: 'spring-beans', packageVersion: '5.3.17', severity: 'critical', cvss: 9.8, fixedVersion: '5.3.18' }] },
+      ],
+    }),
+  },
+  {
+    name: 'CISA KEV catalog',
+    filename: 'known_exploited_vulnerabilities.json',
+    expectType: 'cisa-kev',
+    content: json({
+      title: 'CISA Catalog of Known Exploited Vulnerabilities',
+      catalogVersion: '2026.01.01',
+      dateReleased: '2026-01-01T00:00:00.000Z',
+      count: 1,
+      vulnerabilities: [
+        { cveID: 'CVE-2021-44228', vendorProject: 'Apache', product: 'Log4j2', vulnerabilityName: 'Log4Shell', dateAdded: '2021-12-10', shortDescription: 'RCE', requiredAction: 'Patch', dueDate: '2021-12-24', knownRansomwareCampaignUse: 'Known' },
+      ],
+    }),
+  },
+
+  // ---------------------------------------------------------------- Ticket exports
+  {
+    name: 'generic vulnerability CSV with quoted fields',
+    filename: 'qualys-export.csv',
+    expectType: 'servicenow-vit',
+    content: `Number,CVE,Severity,Configuration Item,Assignment Group,State,Short description
+VIT0010001,CVE-2021-44228,Critical,web-01,AppSec,Open,"Apache Log4j, remote code execution"
+VIT0010002,CVE-2022-22965,High,api-02,Platform,In Progress,Spring4Shell
+`,
+  },
+  {
+    name: 'ServiceNow JSON records',
+    filename: 'snow-records.json',
+    expectType: 'servicenow-vit',
+    content: json({
+      records: [{ number: 'VIT0020001', cve: 'CVE-2022-42889', severity: '1 - Critical', cmdb_ci: 'batch-03', assignment_group: 'Data', state: 'Open', short_description: 'Text4Shell in commons-text' }],
+    }),
+  },
+
+  // ---------------------------------------------------------------- detection edge cases
+  {
+    name: 'content-only detection: go.mod without filename hint',
+    filename: 'upload.txt',
+    content: `module example.com/x
+
+go 1.20
+
+require github.com/sirupsen/logrus v1.8.0
+`,
+  },
+  {
+    name: 'content-only detection: Dockerfile FROM line',
+    filename: 'build-recipe',
+    content: 'FROM python:3.8-slim\nRUN pip install flask\n',
+  },
+  {
+    name: 'prototype-pollution keys in package.json are ignored',
+    filename: 'evil/package.json',
+    content: '{"name":"x","dependencies":{"__proto__":{"polluted":"yes"},"left-pad":"1.3.0"}}',
+  },
+];
