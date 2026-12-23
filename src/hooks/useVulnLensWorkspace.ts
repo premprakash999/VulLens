@@ -8,9 +8,10 @@ import { usePersistenceStatus } from '@/src/hooks/workspace/usePersistenceStatus
 import { useTechStackProfiles } from '@/src/hooks/workspace/useTechStackProfiles';
 import { useThemeMode } from '@/src/hooks/workspace/useThemeMode';
 import { useThreatRadar } from '@/src/hooks/workspace/useThreatRadar';
-import { type ParsedDocumentBundle, parseSingleDocument } from '@/src/lib/document-service';
+import type { ParsedDocumentBundle } from '@/src/lib/document-service';
 import { exportWorkspaceSnapshot } from '@/src/lib/exporters';
 import { clearGitHubScanCache, scanPublicGitHubRepo } from '@/src/lib/github-scanner';
+import { parseDocumentsOffMainThread } from '@/src/lib/parser-worker-client';
 import {
   broadcastWorkspaceSync,
   loadWorkspaceFromDb,
@@ -478,15 +479,25 @@ export function useVulnLensWorkspace() {
         if (!activeIds.has(cachedId)) cache.delete(cachedId);
       }
 
-      for (const doc of nextDocs) {
-        let bundle = cache.get(doc.id);
-        if (!bundle) {
-          const res = parseSingleDocument(doc.filename, doc.rawContent, doc.fileType);
-          if (res.ok) {
-            bundle = res.value;
-            cache.set(doc.id, bundle);
+      const uncachedDocs = nextDocs.filter((doc) => !cache.has(doc.id));
+      if (uncachedDocs.length > 0) {
+        const parsedResults = await parseDocumentsOffMainThread(
+          uncachedDocs.map((doc) => ({
+            filename: doc.filename,
+            content: doc.rawContent,
+            explicitType: doc.fileType,
+          }))
+        );
+        for (let i = 0; i < uncachedDocs.length; i++) {
+          const res = parsedResults[i];
+          if (res?.ok) {
+            cache.set(uncachedDocs[i].id, res.value);
           }
         }
+      }
+
+      for (const doc of nextDocs) {
+        const bundle = cache.get(doc.id);
         if (bundle) {
           nextPackages.push(...bundle.packages);
           nextVits.push(...bundle.vits);
@@ -519,14 +530,16 @@ export function useVulnLensWorkspace() {
       let uploadedKev: CisaKevCatalog | null = customKevCatalog;
       const errors: string[] = [];
 
-      for (const f of files) {
-        const res = parseSingleDocument(f.filename, f.content, f.explicitType);
-        if (res.ok) {
+      const batchResults = await parseDocumentsOffMainThread(files);
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        const res = batchResults[i];
+        if (res?.ok) {
           if (res.value.kevCatalog) uploadedKev = res.value.kevCatalog;
           parsedBundleCacheRef.current.set(res.value.doc.id, res.value);
           parsedDocs.push(res.value.doc);
         } else {
-          errors.push(`${f.filename}: ${res.error}`);
+          errors.push(`${f.filename}: ${res ? res.error : 'Unable to parse document'}`);
         }
       }
 
@@ -574,9 +587,11 @@ export function useVulnLensWorkspace() {
           return { ok: false, message: 'Previous GitHub scan cancelled.' };
         }
         const parsedDocs: IngestedDocument[] = [];
-        for (const f of scanned.files) {
-          const res = parseSingleDocument(f.filename, f.content);
-          if (res.ok) {
+        const batchResults = await parseDocumentsOffMainThread(scanned.files, {
+          signal: controller.signal,
+        });
+        for (const res of batchResults) {
+          if (res?.ok) {
             parsedBundleCacheRef.current.set(res.value.doc.id, res.value);
             parsedDocs.push(res.value.doc);
           }
@@ -636,9 +651,15 @@ export function useVulnLensWorkspace() {
   const handleLoadSampleSandbox = useCallback(async () => {
     try {
       const sampleDocs: IngestedDocument[] = [];
-      for (const sf of SAMPLE_ENTERPRISE_FILES) {
-        const res = parseSingleDocument(sf.filename, sf.content, sf.fileType);
-        if (res.ok) {
+      const batchResults = await parseDocumentsOffMainThread(
+        SAMPLE_ENTERPRISE_FILES.map((sf) => ({
+          filename: sf.filename,
+          content: sf.content,
+          explicitType: sf.fileType,
+        }))
+      );
+      for (const res of batchResults) {
+        if (res?.ok) {
           parsedBundleCacheRef.current.set(res.value.doc.id, res.value);
           sampleDocs.push(res.value.doc);
         }

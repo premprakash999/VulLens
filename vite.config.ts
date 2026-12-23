@@ -52,6 +52,9 @@ export default defineConfig(() => {
         '@': path.resolve(import.meta.dirname, '.'),
       },
     },
+    worker: {
+      format: 'es' as const,
+    },
     build: {
       target: 'es2022',
       sourcemap: false,

@@ -135,6 +135,10 @@ export function getParserPluginForType(fileType: SourceFileType): ParserPlugin |
   return builtinByType.get(fileType);
 }
 
+export function hasCustomParserPlugins(): boolean {
+  return customPlugins.size > 0;
+}
+
 export function listRegisteredParserPlugins(): readonly ParserPlugin[] {
   return [...customPlugins.values(), ...builtinByType.values()];
 }
