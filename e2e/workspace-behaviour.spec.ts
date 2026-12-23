@@ -211,3 +211,53 @@ test.describe('Workspace behaviour (settings, export/import, hydration)', () => 
     expect(afterReload && expectSettings(afterReload)).toBe(true);
   });
 });
+
+test.describe('Cross-tab settings merge', () => {
+  test('a setting changed in one tab while another tab is saving scan results is kept', async ({
+    context,
+  }) => {
+    await stubIntelApis(context);
+    const errors: string[] = [];
+
+    // Tab B opens first on an empty store, so it is fully hydrated before tab A starts work.
+    const tabB = await context.newPage();
+    tabB.on('pageerror', (e) => errors.push(e.message));
+    await tabB.goto('/');
+    await waitForHydrated(tabB);
+
+    const tabA = await context.newPage();
+    tabA.on('pageerror', (e) => errors.push(e.message));
+    await tabA.goto('/');
+    await expect(tabA.getByRole('button', { name: /Load Sample Enterprise Repo/i })).toBeVisible();
+
+    // Tab A ingests and correlates the sample (several saves in a row); tab B flips the theme
+    // while those saves are landing. Before the merge fix, tab A's next save could undo it.
+    await tabA.getByRole('button', { name: /Load Sample Enterprise Repo/i }).click();
+    await waitForSaved(tabB, (s) => Array.isArray(s.documents) && s.documents.length > 0);
+    await tabB.getByRole('button', { name: /Switch to Dark Mode/i }).click();
+    await expect(tabA.getByText(/CVE-2021-44228/i).first()).toBeVisible({ timeout: 15_000 });
+
+    const saved = await waitForSaved(
+      tabB,
+      (s) =>
+        s.themeMode === 'dark' &&
+        Array.isArray(s.findings) &&
+        s.findings.length > 0 &&
+        Array.isArray(s.documents) &&
+        s.documents.length > 0
+    );
+    expect(saved.themeMode).toBe('dark');
+    await expect(tabA.locator('html')).toHaveClass(/dark/, { timeout: 10_000 });
+    await expect(tabB.locator('html')).toHaveClass(/dark/);
+
+    // Still dark once every pending save has settled, in storage and after a reload.
+    await tabB.waitForTimeout(800);
+    expect((await readSavedWorkspace(tabB))?.themeMode).toBe('dark');
+    await tabA.reload();
+    await expect(tabA.getByRole('button', { name: /Open Repo Queue \(\d+\)/ })).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(tabA.locator('html')).toHaveClass(/dark/);
+    expect(errors).toEqual([]);
+  });
+});
