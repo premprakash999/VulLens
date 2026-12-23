@@ -61,6 +61,7 @@ interface RoleWorkbenchViewProps {
   readonly vitRecords: ServiceNowVitRecord[];
   readonly findings: CorrelatedFinding[];
   readonly triageNotes: Record<string, TriageNote>;
+  readonly scanHistory?: readonly import('@/src/lib/scan-history').ScanHistoryEntry[];
   readonly isScanning: boolean;
   readonly scanStatusText: string;
   readonly radarItems: RadarVulnerability[];
@@ -132,6 +133,7 @@ export function RoleWorkbenchView({
   vitRecords,
   findings,
   triageNotes,
+  scanHistory = [],
   isScanning,
   scanStatusText,
   radarItems,
@@ -1041,6 +1043,8 @@ export function RoleWorkbenchView({
         triageNotes={triageNotes}
         policyConfig={policyConfig}
         onUpdatePolicyConfig={onUpdatePolicyConfig}
+        scanHistory={scanHistory}
+        packageCount={packages.length}
       />
 
       {userRole === 'manager' && (

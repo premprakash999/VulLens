@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  Clock,
   Download,
+  History,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
@@ -15,6 +17,13 @@ import { triggerDownload } from '@/src/lib/exporters';
 import { DEFAULT_POLICY, evaluatePolicy, parsePolicyConfig } from '@/src/lib/policy-engine';
 import { safeJsonParse } from '@/src/lib/sanitize';
 import {
+  areScanEntriesEquivalent,
+  buildScanHistoryEntry,
+  diffScanPosture,
+  findExpiringWaivers,
+  type ScanHistoryEntry,
+} from '@/src/lib/scan-history';
+import {
   buildTicketCsv,
   buildUpgradeCommands,
   buildUpgradePlan,
@@ -28,6 +37,8 @@ interface Props {
   readonly triageNotes: Record<string, TriageNote>;
   readonly policyConfig: PolicyConfig;
   readonly onUpdatePolicyConfig: (policy: PolicyConfig) => void;
+  readonly scanHistory?: readonly ScanHistoryEntry[];
+  readonly packageCount?: number;
 }
 
 const MAX_POLICY_FILE_BYTES = 64 * 1024;
@@ -56,13 +67,15 @@ const POLICY_TOGGLES: ReadonlyArray<{
   { key: 'respectValidWaivers', label: 'Respect valid waivers' },
 ];
 
-/** Persona-native decision panels (Dev upgrade planner, SecEng gate/quadrant, Architect posture, PO go/no-go). */
+/** Persona-native decision panels (Dev upgrade planner, SecEng gate/quadrant, Architect posture, PO go/no-go, Manager posture trend). */
 export function PersonaInsightsPanel({
   role,
   findings,
   triageNotes,
   policyConfig,
   onUpdatePolicyConfig,
+  scanHistory = [],
+  packageCount = 0,
 }: Props) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [policyError, setPolicyError] = useState('');
@@ -91,7 +104,24 @@ export function PersonaInsightsPanel({
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [findings]);
 
-  if (role === 'manager' || findings.length === 0) return null;
+  const postureDiff = useMemo(() => {
+    const liveEntry = buildScanHistoryEntry({
+      findings,
+      triageNotes,
+      documentCount: 1,
+      packageCount,
+    });
+    const baseline =
+      scanHistory.find((entry) => !areScanEntriesEquivalent(entry, liveEntry)) ?? null;
+    return diffScanPosture(baseline, liveEntry);
+  }, [findings, triageNotes, packageCount, scanHistory]);
+
+  const waiverSummary = useMemo(
+    () => findExpiringWaivers(findings, triageNotes, 14),
+    [findings, triageNotes]
+  );
+
+  if (findings.length === 0 && scanHistory.length === 0) return null;
   const st = STATUS_STYLE[policy.status];
   const Icon = st.icon;
   const card = 'rounded-lg border border-border bg-card p-4 space-y-3';
@@ -122,7 +152,7 @@ export function PersonaInsightsPanel({
 
   return (
     <section aria-label="Persona insights" className="grid gap-4 md:grid-cols-2" data-testid="persona-insights">
-      {(role === 'dev' || role === 'po') && (
+      {(role === 'dev' || role === 'po') && findings.length > 0 && (
         <div className={card}>
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold flex items-center gap-1.5">
@@ -165,11 +195,11 @@ export function PersonaInsightsPanel({
         </div>
       )}
 
-      {(role === 'seceng' || role === 'po' || role === 'architect') && (
+      {(role === 'seceng' || role === 'po' || role === 'architect' || role === 'manager') && findings.length > 0 && (
         <div className={card}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className={cn('text-sm font-semibold flex items-center gap-1.5', st.cls)}>
-              <Icon className="h-4 w-4" /> {role === 'po' ? 'Release Go / No-Go' : 'Policy Gate'}: {st.label}
+              <Icon className="h-4 w-4" /> {role === 'po' || role === 'manager' ? 'Release Go / No-Go' : 'Policy Gate'}: {st.label}
             </h3>
             <div className="flex items-center gap-1.5">
               <Button
@@ -326,7 +356,78 @@ export function PersonaInsightsPanel({
         </div>
       )}
 
-      {role === 'seceng' && (
+      {(role === 'manager' || role === 'po' || role === 'seceng') && (
+        <div className={card} data-testid="posture-trend-panel">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold flex items-center gap-1.5">
+              <History className="h-4 w-4" /> Posture Diff &amp; Scan History
+            </h3>
+            <span className="text-[11px] text-muted-foreground tabular-nums">
+              {scanHistory.length} saved snapshot{scanHistory.length === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          {postureDiff.hasBaseline ? (
+            <div className="grid grid-cols-3 gap-2 text-center text-xs" data-testid="posture-diff-badges">
+              <div className="rounded border border-red-500/40 p-2">
+                <div className="text-lg font-semibold tabular-nums">+{postureDiff.newFindings.length}</div>
+                <div className="text-[11px] text-muted-foreground">New</div>
+              </div>
+              <div className="rounded border border-emerald-500/40 p-2">
+                <div className="text-lg font-semibold tabular-nums">−{postureDiff.fixedFindings.length}</div>
+                <div className="text-[11px] text-muted-foreground">Fixed</div>
+              </div>
+              <div className="rounded border border-border p-2">
+                <div className="text-lg font-semibold tabular-nums">{postureDiff.persistentCount}</div>
+                <div className="text-[11px] text-muted-foreground">Persistent</div>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Baseline posture captured locally. Subsequent uploads or repository scans will automatically highlight newly introduced and resolved CVEs.
+            </p>
+          )}
+
+          {(waiverSummary.expired.length > 0 || waiverSummary.expiringSoon.length > 0) && (
+            <div className="rounded border border-amber-500/40 bg-amber-500/5 p-2.5 text-xs space-y-1">
+              <div className="font-medium flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
+                <Clock className="h-3.5 w-3.5" />
+                Waiver Governance: {waiverSummary.expired.length} expired · {waiverSummary.expiringSoon.length} expiring ≤14d
+              </div>
+              <ul className="space-y-0.5 text-[11px] text-muted-foreground">
+                {[...waiverSummary.expired, ...waiverSummary.expiringSoon].slice(0, 3).map((w) => (
+                  <li key={w.findingId}>
+                    <span className="font-mono">{w.cveId}</span> ({w.packageName}) —{' '}
+                    {w.daysRemaining < 0
+                      ? `expired ${Math.abs(w.daysRemaining)}d ago`
+                      : `expires in ${w.daysRemaining}d (${w.waiverExpiresAt})`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {scanHistory.length > 0 && (
+            <ul className="space-y-1 max-h-32 overflow-y-auto text-xs" aria-label="Recent scan snapshots">
+              {scanHistory.slice(0, 5).map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex items-center justify-between gap-2 border-b border-border/40 pb-1 last:border-b-0"
+                >
+                  <span className="truncate" title={entry.label}>
+                    {entry.label} · {new Date(entry.recordedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {entry.totalFindings} total ({entry.criticalCount} crit · {entry.kevCount} KEV)
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {role === 'seceng' && findings.length > 0 && (
         <div className={card}>
           <h3 className="text-sm font-semibold">Risk Quadrant (CVSS × EPSS/KEV)</h3>
           <div className="grid grid-cols-2 gap-2 text-center text-xs">
@@ -338,7 +439,7 @@ export function PersonaInsightsPanel({
         </div>
       )}
 
-      {role === 'architect' && (
+      {role === 'architect' && findings.length > 0 && (
         <div className={card}>
           <h3 className="text-sm font-semibold">Estate Posture by Ecosystem</h3>
           <ul className="space-y-1 text-xs">

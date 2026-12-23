@@ -72,7 +72,7 @@ describe('IndexedDB v2 -> v3 upgrade', () => {
     });
   });
 
-  it('keeps existing cached advisories and adds the by_cachedAt index', async () => {
+  it('keeps existing cached advisories and adds the by_cachedAt and scan_history indexes', async () => {
     const cached = await getCachedOsvAdvisory('GHSA-old-1', '2024-01-01');
     assert.equal(cached?.summary, 'pre-upgrade');
 
@@ -82,9 +82,14 @@ describe('IndexedDB v2 -> v3 upgrade', () => {
       req.onerror = () => reject(req.error);
     });
     try {
-      assert.equal(db.version, 3);
+      assert.equal(db.version, 4);
       const indexes = Array.from(db.transaction('osv_cache').objectStore('osv_cache').indexNames);
       assert.deepEqual(indexes.sort(), ['by_cachedAt', 'by_id']);
+      assert.equal(db.objectStoreNames.contains('scan_history'), true);
+      const historyIndexes = Array.from(
+        db.transaction('scan_history').objectStore('scan_history').indexNames
+      );
+      assert.deepEqual(historyIndexes, ['by_recordedAt']);
     } finally {
       db.close();
     }

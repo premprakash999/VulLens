@@ -1,5 +1,10 @@
 import { parsePolicyConfig } from '@/src/lib/policy-engine';
 import { sanitizeTriageNotesMap } from '@/src/lib/sanitize';
+import {
+  areScanEntriesEquivalent,
+  type ScanHistoryEntry,
+  validateScanHistoryEntry,
+} from '@/src/lib/scan-history';
 import type {
   IntelligenceSource,
   NetworkMode,
@@ -22,16 +27,19 @@ const ALLOWED_SOURCES = new Set<IntelligenceSource>(['UNIFIED', 'GHSA', 'OSV', '
 const ALLOWED_INTERVALS = new Set<RefreshIntervalMinutes>([0, 5, 15, 30]);
 
 const DB_NAME = 'vulnlens_local_workbench_v1';
-// v3: adds osv_cache `by_cachedAt` index so the advisory cache can evict oldest entries first.
-const DB_VERSION = 3;
+// v4: adds bounded `scan_history` store indexed by `recordedAt` for posture diffing.
+const DB_VERSION = 4;
 
 /** Upper bound on cached OSV advisories; oldest (by cachedAt) are evicted beyond this. */
 export const OSV_CACHE_MAX_ENTRIES = 5000;
+/** Upper bound on persisted scan history posture snapshots; oldest (by recordedAt) are evicted. */
+export const SCAN_HISTORY_MAX_ENTRIES = 50;
 
 const STORE_WORKSPACE = 'workspace';
 const STORE_OSV_CACHE = 'osv_cache';
 const STORE_TRIAGE_NOTES = 'triage_notes';
 const STORE_RADAR_CACHE = 'radar_cache';
+const STORE_SCAN_HISTORY = 'scan_history';
 
 const SYNC_CHANNEL_NAME = 'vulnlens_workspace_sync_v1';
 
@@ -233,6 +241,12 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_RADAR_CACHE)) {
         db.createObjectStore(STORE_RADAR_CACHE, { keyPath: 'key' });
+      }
+      const historyStore = db.objectStoreNames.contains(STORE_SCAN_HISTORY)
+        ? req.transaction?.objectStore(STORE_SCAN_HISTORY)
+        : db.createObjectStore(STORE_SCAN_HISTORY, { keyPath: 'id' });
+      if (historyStore && !historyStore.indexNames.contains('by_recordedAt')) {
+        historyStore.createIndex('by_recordedAt', 'recordedAt', { unique: false });
       }
     };
     req.onsuccess = () => {
@@ -650,19 +664,101 @@ export function clearScopedWebStorage(storage: Pick<Storage, 'length' | 'key' | 
   }
 }
 
+export async function recordScanHistoryToDb(
+  entry: ScanHistoryEntry,
+  maxEntries: number = SCAN_HISTORY_MAX_ENTRIES
+): Promise<void> {
+  const db = await openDb();
+  const cap = Math.max(1, Math.floor(maxEntries));
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_SCAN_HISTORY, 'readwrite');
+    const store = tx.objectStore(STORE_SCAN_HISTORY);
+    const idx = store.index('by_recordedAt');
+
+    // Check most recent entry so unchanged consecutive correlations coalesce cleanly
+    const latestCursorReq = idx.openCursor(null, 'prev');
+    latestCursorReq.onsuccess = () => {
+      const latestRaw = latestCursorReq.result?.value;
+      const latest = validateScanHistoryEntry(latestRaw);
+      if (latest && areScanEntriesEquivalent(latest, entry)) {
+        store.put({
+          ...entry,
+          id: latest.id,
+        });
+      } else {
+        store.put(entry);
+      }
+
+      const countReq = store.count();
+      countReq.onsuccess = () => {
+        const excess = countReq.result - cap;
+        if (excess <= 0) return;
+        let evicted = 0;
+        const pruneReq = idx.openKeyCursor();
+        pruneReq.onsuccess = () => {
+          const cursor = pruneReq.result;
+          if (!cursor || evicted >= excess) return;
+          store.delete(cursor.primaryKey);
+          evicted++;
+          cursor.continue();
+        };
+      };
+    };
+
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('Scan history write aborted.'));
+    tx.onerror = () => reject(tx.error ?? new Error('Scan history write failed.'));
+  });
+}
+
+export async function loadScanHistoryFromDb(
+  limit: number = SCAN_HISTORY_MAX_ENTRIES
+): Promise<ScanHistoryEntry[]> {
+  try {
+    const db = await openDb();
+    const cap = Math.max(1, Math.floor(limit));
+    return await new Promise<ScanHistoryEntry[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_SCAN_HISTORY, 'readonly');
+      const store = tx.objectStore(STORE_SCAN_HISTORY);
+      const out: ScanHistoryEntry[] = [];
+      const cursorReq = store.index('by_recordedAt').openCursor(null, 'prev');
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (!cursor || out.length >= cap) return;
+        const valid = validateScanHistoryEntry(cursor.value);
+        if (valid) out.push(valid);
+        cursor.continue();
+      };
+      tx.oncomplete = () => resolve(out);
+      tx.onabort = () => reject(tx.error ?? new Error('Scan history read aborted.'));
+      tx.onerror = () => reject(tx.error ?? new Error('Scan history read failed.'));
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function wipeAllLocalStorage(): Promise<void> {
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(
-        [STORE_WORKSPACE, STORE_OSV_CACHE, STORE_TRIAGE_NOTES, STORE_RADAR_CACHE],
+        [
+          STORE_WORKSPACE,
+          STORE_OSV_CACHE,
+          STORE_TRIAGE_NOTES,
+          STORE_RADAR_CACHE,
+          STORE_SCAN_HISTORY,
+        ],
         'readwrite'
       );
       tx.objectStore(STORE_WORKSPACE).clear();
       tx.objectStore(STORE_OSV_CACHE).clear();
       tx.objectStore(STORE_TRIAGE_NOTES).clear();
       tx.objectStore(STORE_RADAR_CACHE).clear();
+      tx.objectStore(STORE_SCAN_HISTORY).clear();
       tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error('Storage wipe aborted.'));
       tx.onerror = () => reject(tx.error);
     });
   } catch {

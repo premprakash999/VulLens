@@ -5,6 +5,7 @@ import type { ActiveScreen, BannerMessage } from '@/src/hooks/workspace/types';
 import { useBrowserNotifications } from '@/src/hooks/workspace/useBrowserNotifications';
 import { useCorrelationRunner } from '@/src/hooks/workspace/useCorrelationRunner';
 import { usePersistenceStatus } from '@/src/hooks/workspace/usePersistenceStatus';
+import { useScanHistory } from '@/src/hooks/workspace/useScanHistory';
 import { useTechStackProfiles } from '@/src/hooks/workspace/useTechStackProfiles';
 import { useThemeMode } from '@/src/hooks/workspace/useThemeMode';
 import { useThreatRadar } from '@/src/hooks/workspace/useThreatRadar';
@@ -151,6 +152,14 @@ export function useVulnLensWorkspace() {
     setIsScanning,
     setScanStatusText,
     setBannerMessage,
+  });
+  const { scanHistory, clearScanHistoryState } = useScanHistory({
+    documents,
+    packages,
+    findings,
+    triageNotes,
+    isScanning,
+    persistenceBlocked: !hydrated || persistenceIssue !== null,
   });
 
   // The two local sides of the cross-tab settings merge in applySyncedSnapshot: this render's
@@ -831,6 +840,7 @@ export function useVulnLensWorkspace() {
     saveErrorActiveRef.current = false;
     setPersistenceIssue(null);
     broadcastWorkspaceSync({ type: 'WORKSPACE_WIPED', tabId: tabIdRef.current, revision: 0 });
+    clearScanHistoryState();
     setDocuments([]);
     setPackages([]);
     setVitRecords([]);
@@ -845,7 +855,7 @@ export function useVulnLensWorkspace() {
       tone: 'info',
       text: 'All local IndexedDB stores, radar caches, OSV caches, and triage notes have been wiped.',
     });
-  }, []);
+  }, [clearScanHistoryState]);
 
   const handleUploadKevCatalog = useCallback(
     async (content: string) => {
@@ -868,7 +878,7 @@ export function useVulnLensWorkspace() {
       setRefreshIntervalMinutes(mins);
       setNextRefreshAt(networkMode === 'LIVE_OSV' && mins > 0 ? Date.now() + mins * 60_000 : null);
     },
-    [networkMode]
+    [networkMode, setNextRefreshAt]
   );
 
   const handleRefreshRadarNow = useCallback(() => {
@@ -876,7 +886,7 @@ export function useVulnLensWorkspace() {
       setNextRefreshAt(Date.now() + refreshIntervalMinutes * 60_000);
     }
     void refreshRadarFeed();
-  }, [networkMode, refreshIntervalMinutes, refreshRadarFeed]);
+  }, [networkMode, refreshIntervalMinutes, refreshRadarFeed, setNextRefreshAt]);
 
   const handleSelectProfile = useCallback(
     (id: string) => {
@@ -886,7 +896,7 @@ export function useVulnLensWorkspace() {
         void refreshRadarFeed({ profile: chosen });
       }
     },
-    [allProfiles, networkMode, refreshRadarFeed]
+    [allProfiles, networkMode, refreshRadarFeed, setActiveProfileId]
   );
 
   return {
@@ -920,6 +930,7 @@ export function useVulnLensWorkspace() {
     artifactRecords,
     findings,
     triageNotes,
+    scanHistory,
     customKevCatalog,
     isScanning,
     scanStatusText,

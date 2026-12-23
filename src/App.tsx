@@ -176,6 +176,7 @@ export default function App() {
                   vitRecords={ws.vitRecords}
                   findings={ws.findings}
                   triageNotes={ws.triageNotes}
+                  scanHistory={ws.scanHistory}
                   isScanning={ws.isScanning}
                   scanStatusText={ws.scanStatusText}
                   radarItems={ws.radarItems}
