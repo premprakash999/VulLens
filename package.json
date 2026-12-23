@@ -13,6 +13,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit && biome lint src scripts",
     "test": "node --import ./scripts/ts-alias-loader.mjs --test tests/*.test.mjs",
+    "test:coverage": "node --import ./scripts/ts-alias-loader.mjs --test --experimental-test-coverage --test-coverage-exclude=\"tests/**\" --test-coverage-exclude=\"scripts/**\" --test-coverage-lines=78 --test-coverage-branches=67 --test-coverage-functions=72 tests/*.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:demo": "PW_VIDEO=on playwright test --project=chromium",
     "cli": "node --import ./scripts/ts-alias-loader.mjs scripts/vulnlens-cli.mjs"
