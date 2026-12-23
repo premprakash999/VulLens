@@ -57,6 +57,27 @@ jobs:
       - name: VulnLens self-scan (OSV.dev policy gate CVSS >= 8.0)
         run: npm run scan:ci
 
+      - name: Dogfood reusable GitHub Action (offline + SARIF 2.1.0 validation)
+        uses: ./
+        with:
+          root: '.'
+          offline: 'true'
+          sarif-file: 'vulnlens-dogfood.sarif'
+          summary-file: 'vulnlens-dogfood-summary.md'
+          upload-sarif: 'false'
+          write-step-summary: 'false'
+
+      - name: Verify dogfood SARIF artifact & clean temporary outputs
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const sarif = JSON.parse(fs.readFileSync("vulnlens-dogfood.sarif", "utf8"));
+            if (sarif.version !== "2.1.0" || !Array.isArray(sarif.runs) || sarif.runs.length !== 1) {
+              throw new Error("Invalid SARIF output from reusable action");
+            }
+          '
+          rm -f vulnlens-dogfood.sarif vulnlens-dogfood-summary.md
+
       - name: Production bundle build
         run: npm run build
 

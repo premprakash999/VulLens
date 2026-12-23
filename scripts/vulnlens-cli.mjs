@@ -34,7 +34,7 @@ import { buildUpgradeCommands, buildUpgradePlan } from '@/src/lib/upgrade-planne
 
 const argv = process.argv.slice(2);
 const VALUE_FLAGS = new Set([
-  '--root', '--repo', '--branch', '--threshold', '--policy', '--triage', '--format', '--out', '--out-workspace', '--out-summary',
+  '--root', '--repo', '--branch', '--threshold', '--policy', '--triage', '--format', '--out', '--out-sarif', '--out-workspace', '--out-summary',
 ]);
 const opt = (name, fallback = '') => {
   const i = argv.indexOf(name);
@@ -202,6 +202,14 @@ async function main() {
 
   const outSummary = opt('--out-summary');
   if (outSummary) fs.writeFileSync(safeOutputPath(outSummary), renderSummary(result, findings, documents.length, packages.length) + '\n');
+
+  const outSarif = opt('--out-sarif');
+  if (outSarif) {
+    fs.writeFileSync(
+      safeOutputPath(outSarif),
+      JSON.stringify(buildSarifReportPayload(findings, triageNotes), null, 2) + '\n'
+    );
+  }
 
   const outWorkspace = opt('--out-workspace');
   if (outWorkspace) {

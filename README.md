@@ -14,7 +14,7 @@
 
 ---
 
-## Run Anywhere (4 Ways to Use VulnLens)
+## Run Anywhere (5 Ways to Use VulnLens)
 
 VulnLens is built so security teams and developers can either use the hosted static demo or download and run it **100% locally / air-gapped** with full HTTP security headers and zero telemetry.
 
@@ -35,7 +35,7 @@ node vulnlens-offline/serve.mjs vulnlens-offline 8080
 
 ### 2. Hardened Non-Root Docker Container (Full HTTP Security Headers)
 
-Unlike GitHub Pages (which cannot send custom HTTP response headers), the official container runs `nginxinc/nginx-unprivileged` as non-root `UID 101` and serves real `Content-Security-Policy: ... frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cross-Origin-Opener-Policy: same-origin` headers:
+Unlike GitHub Pages (which cannot send custom HTTP response headers), the official container runs `nginxinc/nginx-unprivileged` as non-root `UID 101` and serves real `Content-Security-Policy: ... worker-src 'self'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cross-Origin-Opener-Policy: same-origin` headers:
 
 ```bash
 # Run from local Dockerfile (or pull ghcr.io/stackguard-gman/vullens:latest on tagged releases)
@@ -72,6 +72,25 @@ npm run cli -- --root . --offline
 
 # Scan a remote public or private GitHub repo (never pass PATs on the command line)
 GITHUB_PAT="ghp_..." npm run cli -- --repo owner/private-repo --threshold 8.0
+```
+
+### 5. Official Reusable GitHub Action (+ SARIF Code Scanning)
+
+Drop VulnLens directly into any repository workflow with zero `npm install` overhead:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+
+steps:
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+  - uses: stackguard-gman/VulLens@v2.0.0
+    with:
+      root: '.'
+      policy: '.vulnlens-policy.json'
+      upload-sarif: 'true'
+      fail-on-violation: 'true'
 ```
 
 ---

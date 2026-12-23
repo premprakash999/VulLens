@@ -1,0 +1,160 @@
+name: 'VulnLens Security & Policy Gate'
+description: 'Zero-backend 33-format dependency, SBOM, IaC & GitHub Actions scanner with OSV/KEV/EPSS correlation, Policy-as-Code, and SARIF 2.1.0 export.'
+author: 'stackguard-gman'
+
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  root:
+    description: 'Directory to scan relative to the workspace root.'
+    required: false
+    default: '.'
+  policy:
+    description: 'Optional path to a .vulnlens-policy.json file.'
+    required: false
+    default: ''
+  triage:
+    description: 'Optional path to exported VulnLens triage notes JSON (for VEX/waivers).'
+    required: false
+    default: ''
+  threshold:
+    description: 'Optional CVSS threshold override (0.0–10.0).'
+    required: false
+    default: ''
+  offline:
+    description: 'Set to "true" to enforce Air-Gapped offline correlation using bundled advisories only.'
+    required: false
+    default: 'false'
+  format:
+    description: 'Primary output format: md | json | sarif | vex | upgrade.'
+    required: false
+    default: 'md'
+  out:
+    description: 'Optional file path for the primary output format.'
+    required: false
+    default: ''
+  sarif-file:
+    description: 'Path to write OASIS SARIF 2.1.0 results (empty string skips SARIF emission unless upload-sarif is true).'
+    required: false
+    default: 'vulnlens-results.sarif'
+  summary-file:
+    description: 'Path to write the Markdown summary report.'
+    required: false
+    default: 'vulnlens-summary.md'
+  workspace-file:
+    description: 'Optional path to write a workspace JSON snapshot importable into the VulnLens UI.'
+    required: false
+    default: ''
+  upload-sarif:
+    description: 'Upload generated SARIF 2.1.0 results to GitHub Code Scanning (requires security-events: write).'
+    required: false
+    default: 'false'
+  write-step-summary:
+    description: 'Append the Markdown report to $GITHUB_STEP_SUMMARY.'
+    required: false
+    default: 'true'
+  fail-on-violation:
+    description: 'Fail the workflow step when the policy gate returns FAIL.'
+    required: false
+    default: 'true'
+
+outputs:
+  sarif-file:
+    description: 'Path to the generated SARIF 2.1.0 file (when emitted).'
+    value: ${{ steps.scan.outputs.sarif_file }}
+  summary-file:
+    description: 'Path to the generated Markdown summary report.'
+    value: ${{ steps.scan.outputs.summary_file }}
+  status:
+    description: 'Policy gate outcome (PASS or FAIL).'
+    value: ${{ steps.scan.outputs.status }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Node.js 22
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version: '22'
+
+    - name: Run VulnLens scanner & policy gate
+      id: scan
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_ROOT: ${{ inputs.root }}
+        INPUT_POLICY: ${{ inputs.policy }}
+        INPUT_TRIAGE: ${{ inputs.triage }}
+        INPUT_THRESHOLD: ${{ inputs.threshold }}
+        INPUT_OFFLINE: ${{ inputs.offline }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_SUMMARY_FILE: ${{ inputs.summary-file }}
+        INPUT_WORKSPACE_FILE: ${{ inputs.workspace-file }}
+        INPUT_UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+        INPUT_WRITE_STEP_SUMMARY: ${{ inputs.write-step-summary }}
+      run: |
+        set -uo pipefail
+        ARGS=(--root "${INPUT_ROOT:-.}" --format "${INPUT_FORMAT:-md}")
+        if [ -n "${INPUT_POLICY}" ]; then ARGS+=(--policy "${INPUT_POLICY}"); fi
+        if [ -n "${INPUT_TRIAGE}" ]; then ARGS+=(--triage "${INPUT_TRIAGE}"); fi
+        if [ -n "${INPUT_THRESHOLD}" ]; then ARGS+=(--threshold "${INPUT_THRESHOLD}"); fi
+        if [ "${INPUT_OFFLINE}" = "true" ]; then ARGS+=(--offline); fi
+        if [ -n "${INPUT_OUT}" ]; then ARGS+=(--out "${INPUT_OUT}"); fi
+
+        SARIF_TARGET="${INPUT_SARIF_FILE}"
+        if [ -z "${SARIF_TARGET}" ] && [ "${INPUT_UPLOAD_SARIF}" = "true" ]; then
+          SARIF_TARGET="vulnlens-results.sarif"
+        fi
+        if [ -n "${SARIF_TARGET}" ]; then
+          ARGS+=(--out-sarif "${SARIF_TARGET}")
+        fi
+
+        SUMMARY_TARGET="${INPUT_SUMMARY_FILE:-vulnlens-summary.md}"
+        ARGS+=(--out-summary "${SUMMARY_TARGET}")
+
+        if [ -n "${INPUT_WORKSPACE_FILE}" ]; then
+          ARGS+=(--out-workspace "${INPUT_WORKSPACE_FILE}")
+        fi
+
+        node --import "${ACTION_PATH}/scripts/ts-alias-loader.mjs" "${ACTION_PATH}/scripts/vulnlens-cli.mjs" "${ARGS[@]}"
+        EXIT_CODE=$?
+
+        if [ "${INPUT_WRITE_STEP_SUMMARY}" = "true" ] && [ -f "${SUMMARY_TARGET}" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          cat "${SUMMARY_TARGET}" >> "${GITHUB_STEP_SUMMARY}"
+        fi
+
+        echo "exit_code=${EXIT_CODE}" >> "${GITHUB_OUTPUT}"
+        echo "sarif_file=${SARIF_TARGET}" >> "${GITHUB_OUTPUT}"
+        echo "summary_file=${SUMMARY_TARGET}" >> "${GITHUB_OUTPUT}"
+        if [ "${EXIT_CODE}" -eq 0 ]; then
+          echo "status=PASS" >> "${GITHUB_OUTPUT}"
+        else
+          echo "status=FAIL" >> "${GITHUB_OUTPUT}"
+        fi
+        exit 0
+
+    - name: Upload SARIF 2.1.0 results to GitHub Code Scanning
+      if: inputs.upload-sarif == 'true' && steps.scan.outputs.sarif_file != ''
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif_file }}
+        category: vulnlens
+
+    - name: Enforce VulnLens policy gate
+      shell: bash
+      env:
+        SCAN_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
+        FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+      run: |
+        if [ "${SCAN_EXIT_CODE}" -eq 2 ]; then
+          echo "::error::VulnLens scanner exited with usage or runtime error (code 2)."
+          exit 2
+        fi
+        if [ "${SCAN_EXIT_CODE}" -ne 0 ] && [ "${FAIL_ON_VIOLATION}" = "true" ]; then
+          echo "::error::VulnLens policy gate failed (exit ${SCAN_EXIT_CODE}). Review the summary or SARIF report."
+          exit "${SCAN_EXIT_CODE}"
+        fi
