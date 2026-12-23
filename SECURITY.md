@@ -6,8 +6,8 @@ VulnLens follows a rolling release model on `main`. Security patches are applied
 
 | Version | Supported |
 | ------- | --------- |
-| `1.x` (latest `main`) | Yes |
-| `< 1.0` | No |
+| `2.x` (latest `main`) | Yes |
+| `< 2.0` | No |
 
 ## Reporting a Vulnerability
 

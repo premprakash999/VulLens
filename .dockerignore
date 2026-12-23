@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.github
+test-results
+playwright-report
+coverage
+.agents
+.agent
+rust-engine/target
+*.log
+vulnlens-ci-workspace.json
+vulnlens-ci-summary.md

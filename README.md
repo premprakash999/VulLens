@@ -1,151 +1,128 @@
 # VulnLens — Browser-Local Security Workbench & Global Threat Radar
 
-**100% browser-local, zero-backend open-source vulnerability intelligence workbench uniting universal manifests & lockfiles (XML, JSON, YAML, CSV), SBOMs, CI/container scanner reports, GitHub Advisories (GHSA), NIST NVD 2.0, OSV, CISA KEV, Library Version Advisor, and OWASP Top 10:2021 hardened code fixes.**
+**100% browser-local, zero-backend open-source vulnerability intelligence workbench uniting 33 universal manifest/lockfile/IaC/SBOM/scanner formats, GitHub Advisories (GHSA), NIST NVD 2.0, OSV.dev, CISA KEV, FIRST.org EPSS, Policy-as-Code, Library Version Advisor, and OWASP Top 10 hardened code fixes.**
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 [![Zero Backend](https://img.shields.io/badge/Architecture-100%25_Browser--Local-10B981.svg)](#strict-zero-backend--public-hosting-security)
 [![CSP Hardened](https://img.shields.io/badge/CSP-Strict_Connect--Src-38BDF8.svg)](#strict-zero-backend--public-hosting-security)
-[![TypeScript](https://img.shields.io/badge/TypeScript-React_19-3178C6.svg)](https://www.typescriptlang.org/)
-[![Audited by Antigravity](https://img.shields.io/badge/Security-Audited_by_Antigravity-111113.svg)](#strict-zero-backend--public-hosting-security)
+[![Formats](https://img.shields.io/badge/Formats-33_Ecosystems_%26_SBOMs-F59E0B.svg)](#supported-33-input-formats)
+[![TypeScript](https://img.shields.io/badge/TypeScript-React_19_%2B_Rust_WASM-3178C6.svg)](https://www.typescriptlang.org/)
 [![Security Policy](https://img.shields.io/badge/Security-Policy-0071E3.svg)](./SECURITY.md)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-A78BFA.svg)](./CONTRIBUTING.md)
+
+**Live Workbench (GitHub Pages):** https://stackguard-gman.github.io/VulLens/
+
+---
+
+## Run Anywhere (4 Ways to Use VulnLens)
+
+VulnLens is built so security teams and developers can either use the hosted static demo or download and run it **100% locally / air-gapped** with full HTTP security headers and zero telemetry.
+
+### 1. Download Verified Offline Bundle (Zero Build Toolchain Needed)
+
+Every tagged release publishes `vulnlens-offline-bundle.tgz`, a CycloneDX SBOM (`vulnlens-sbom.cdx.json`), `SHA256SUMS`, and signed GitHub build-provenance attestations:
+
+```bash
+# Download the latest offline bundle and verify cryptographic build provenance + checksums
+gh release download --repo stackguard-gman/VulLens -p "vulnlens-offline-bundle.tgz" -p "SHA256SUMS"
+gh attestation verify vulnlens-offline-bundle.tgz --repo stackguard-gman/VulLens
+grep vulnlens-offline-bundle.tgz SHA256SUMS | sha256sum -c -
+
+# Extract and start the zero-dependency localhost server (binds to 127.0.0.1:8080 with full security headers)
+mkdir vulnlens-offline && tar -xzf vulnlens-offline-bundle.tgz -C vulnlens-offline
+node vulnlens-offline/serve.mjs vulnlens-offline 8080
+```
+
+### 2. Hardened Non-Root Docker Container (Full HTTP Security Headers)
+
+Unlike GitHub Pages (which cannot send custom HTTP response headers), the official container runs `nginxinc/nginx-unprivileged` as non-root `UID 101` and serves real `Content-Security-Policy: ... frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cross-Origin-Opener-Policy: same-origin` headers:
+
+```bash
+# Run from local Dockerfile (or pull ghcr.io/stackguard-gman/vullens:latest on tagged releases)
+docker build -t vulnlens .
+docker run --rm -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp:rw,noexec,nosuid --tmpfs /var/cache/nginx:rw,noexec,nosuid --tmpfs /var/run:rw,noexec,nosuid vulnlens
+```
+
+### 3. Clone & Run Locally (Full Dev + Rust/WASM Toolchain)
+
+```bash
+git clone https://github.com/stackguard-gman/VulLens.git
+cd VulLens
+npm ci                  # installs exact pinned dependencies from package-lock.json
+npm run dev             # local dev workbench on http://localhost:3000
+npm run build:offline   # builds portable relative bundle into dist/
+npm run serve           # serves dist/ on http://127.0.0.1:8080 with hardened HTTP headers
+```
+
+### 4. Unified Headless CLI & CI Policy Gate
+
+Run the exact same 33-format parser, OSV/KEV/EPSS correlation, and policy-as-code engine in CI or local terminals:
+
+```bash
+# Scan an entire repository tree against your policy gate (exits 1 on FAIL)
+npm run cli -- --root . --policy .vulnlens-policy.json --format md
+
+# Export SARIF v2.1.0, CycloneDX 1.5 VEX, JSON, or an actionable upgrade script
+npm run cli -- --root . --format sarif --out results.sarif
+npm run cli -- --root . --format vex --triage triage-notes.json --out bom-vex.cdx.json
+npm run cli -- --root . --format upgrade
+
+# Offline / Air-Gapped scan using bundled KEV & high-signal advisories only
+npm run cli -- --root . --offline
+
+# Scan a remote public or private GitHub repo (never pass PATs on the command line)
+GITHUB_PAT="ghp_..." npm run cli -- --repo owner/private-repo --threshold 8.0
+```
+
+---
+
+## Role-Tailored Capabilities
+
+| Persona | Dedicated Workbench Views & Exports |
+| --- | --- |
+| **Developer** | Copy-pasteable Upgrade Planner commands (`npm`, `pip`, `cargo`, `go`, `mvn`), transitive vs. direct dependency grouping, Library Version Advisor, and 33 OWASP Top 10 hardened code-fix playbooks. |
+| **Security Engineer** | Real CVSS v3.x vector calculator, live FIRST.org EPSS (*Live* vs. *Estimated* provenance badges), CISA KEV correlation, CVSS × EPSS exploitability quadrant, bulk triage + CycloneDX VEX justification & waiver expiry, SARIF export. |
+| **Architect** | Ecosystem exposure breakdown, base-image EOL detection, GitHub Actions supply-chain workflow auditing (unpinned tags, `pull_request_target`, `write-all`), Air-Gap egress verification. |
+| **Product Owner** | Release Go / Warn / No-Go Policy Gate editor (`.vulnlens-policy.json`), SLA breach tracking, one-click Jira / ServiceNow Sprint Ticket CSV export, and backlog reconciliation. |
+| **Engineering Manager** | Executive PDF & Markdown posture reports, open vs. mitigated risk summary, waiver-expiry governance, and cross-ecosystem remediation effort visibility. |
+
+---
+
+## Supported 33 Input Formats
+
+- **JavaScript / TypeScript:** `package.json`, `package-lock.json` (v1/v2/v3), `npm-shrinkwrap.json`, `yarn.lock` (Classic & Berry), `pnpm-lock.yaml`
+- **Python:** `requirements.txt` (Rust/WASM accelerated), `Pipfile.lock`, `poetry.lock`, `pyproject.toml` (PEP 621 & Poetry), `uv.lock`
+- **JVM:** Maven `pom.xml` (property interpolation, Rust/WASM accelerated), `build.gradle` / `build.gradle.kts`, `gradle.lockfile`
+- **Rust, Go, PHP, Ruby, .NET:** `Cargo.lock`, `Cargo.toml`, `go.mod`, `go.sum`, `composer.lock`, `Gemfile.lock`, `packages.lock.json`, `.csproj` / `Directory.Packages.props`
+- **Containers, Cloud & CI Supply Chain:** `Dockerfile` (multi-stage + `ARG`, Rust/WASM accelerated), `docker-compose.yml` / Kubernetes / Helm YAML, Terraform HCL (`.terraform.lock.hcl`, `versions.tf`, `main.tf`), GitHub Actions workflows (`.github/workflows/*.yml`)
+- **SBOMs, Scanners & Enterprise Backlogs:** CycloneDX JSON/XML, SPDX JSON/tag-value, Trivy JSON, Grype JSON, JFrog Xray JSON/CSV, Prisma Cloud CSV, ServiceNow Vulnerability Response CSV
 
 ---
 
 ## Strict Zero-Backend & Public-Hosting Security
 
-VulnLens is architected to be hosted safely on static public infrastructure (such as **GitHub Pages**) with zero server components, zero credentials, and zero data exfiltration:
-
-- **Strict Content Security Policy (CSP)**: `index.html` enforces a strict CSP allowing `connect-src` **only** to `'self'`, `https://api.osv.dev`, `https://api.deps.dev`, `https://storage.googleapis.com`, `https://services.nvd.nist.gov`, `https://www.cisa.gov`, `https://raw.githubusercontent.com`, `https://api.github.com`, and `https://api.first.org`.
-- **Zero External CDN Dependencies**: All UI fonts (`@fontsource/plus-jakarta-sans`, `@fontsource/jetbrains-mono`) and assets are bundled locally by Vite.
-- **Untrusted Input Hardening**: External CVE descriptions, package names, and uploaded ServiceNow CSV fields are rendered strictly through React text nodes (zero `dangerouslySetInnerHTML`), external URLs are scheme-validated (`https:`/`http:` only), XML `DOCTYPE`/`ENTITY` payloads are blocked, and CSV exports neutralize formula-injection prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`).
-- **Browser-Local IndexedDB Storage**: Workspaces, custom Tech Stack Profiles, radar caches, OSV advisories keyed by `(id, modified)`, and local triage notes persist strictly in IndexedDB with one-click **Export (.json)**, **Import (.json)**, and **Wipe Local Data**.
-- **Verifiable Air-Gap Kill-Switch**: Toggling **Air-Gap** immediately halts auto-refresh timers and blocks all external `fetch()`, `XMLHttpRequest`, and `sendBeacon` calls at the browser guard layer, logging every blocked attempt in **Privacy & Audit**.
-- **Built-In 5-Point System Verification**: Run **Verify** anytime inside the app to test offline correlation, Air-Gap blocking, live OSV connectivity, CVSS alert rules, and URL sanitization + playbook integrity.
-- **Security & Architecture Review**: Audited by **Antigravity** (CSP alignment, Air-Gap egress guard, defense-in-depth URL sanitization, and zero-vulnerability dependency check).
+- **Strict Content Security Policy (CSP):** `index.html`, `nginx.conf`, and `scripts/serve.mjs` enforce `script-src 'self' 'wasm-unsafe-eval'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, and restrict `connect-src` exclusively to `'self'`, `api.osv.dev`, `api.deps.dev`, `storage.googleapis.com`, `services.nvd.nist.gov`, `www.cisa.gov`, `raw.githubusercontent.com`, `api.github.com`, and `api.first.org`.
+- **Verifiable Air-Gap Kill-Switch:** Toggling **Air-Gap** halts background timers and hard-blocks external `fetch()`, `XMLHttpRequest`, and `sendBeacon` calls at the browser egress guard, logging every blocked attempt in **Privacy & Air-Gap Audit**.
+- **GitHub PAT Isolation:** Optional PATs are held only in volatile in-memory React state (`autocomplete="off"`, never written to `localStorage` or `IndexedDB`) and transmitted strictly over HTTPS to `https://api.github.com` (verified by unit and E2E tests).
+- **Untrusted Input Hardening:** Zero `dangerouslySetInnerHTML` or `eval` (enforced by Biome in CI), XML `DOCTYPE`/`ENTITY` rejection, prototype-pollution key stripping on JSON/WASM boundaries, scheme-validated external links (`https:`/`http:` only), and CSV formula-injection neutralization (`=`, `+`, `-`, `@`, `\t`, `\r`).
+- **Multi-Tab Safe Local Persistence:** Scoped IndexedDB storage with monotonic revision locking, 3-way `BroadcastChannel` settings merge, bounded LRU advisory cache pruning, and sticky non-destructive error banners on schema or quota faults.
 
 ---
 
-## Workspace Pages & Capabilities
-
-### 1. Home & Role Profiles
-- Clean entry point explaining how VulnLens unifies source manifests, container YAML, SBOMs, scanner reports, issue tracker CSVs, and live CVE feeds—with one-click role entry for **Developer**, **Security Eng**, **Architect**, **Product Owner**, and **Manager**.
-
-### 2. Instant GitHub Repo Scan (Public & Private), 26 Universal Formats & Backlog Reconciliation
-- **Instant GitHub Repo Scan (Live Mode):** Paste any public or private `owner/repo` or `https://github.com/owner/repo(/tree/branch)` URL to discover and fetch up to 12 shallowest manifests read-only via GitHub's API, persist them into local IndexedDB, and correlate immediately—with automatic offline caching for subsequent Air-Gapped triage.
-  - **Private Repositories (Optional PAT):** Supply a fine-grained GitHub Personal Access Token (`Contents: Read-only`) either in-memory in the browser tab (never persisted to IndexedDB/localStorage or exported) or via the `GITHUB_PAT` environment variable / GitHub Actions Secret for CLI & CI scans.
-- **26 Supported Manifest, Lockfile, Container, IaC, SBOM & Scanner Formats (100% Offline Ready):**
-  - *XML:* Maven `pom.xml`, .NET `.csproj` / `Directory.Packages.props`, **CycloneDX XML SBOM + VEX**, **OWASP Dependency-Check XML**.
-  - *JSON:* `package.json`, `package-lock.json` (v1/v2/v3), `bun.lock` (JSONC), **CycloneDX 1.4–1.6 JSON SBOM + VEX**, **SPDX 2.2/2.3 JSON**, **Trivy JSON**, **Anchore Grype JSON**, **SARIF 2.1.0** (CodeQL, Semgrep, Snyk, Trivy/Grype), **npm audit JSON**, **Snyk CLI JSON**, **JFrog Xray JSON**, **Prisma Cloud JSON**, **CISA KEV JSON**, and generic `{ findings / alerts / issues }` scanner JSON.
-  - *YAML & HCL (Containers & IaC):* `pnpm-lock.yaml` (v5/v6/v9), `docker-compose.yml` / `compose.yaml`, Kubernetes / Helm container `.yml` / `.yaml`, and **Terraform** (`.terraform.lock.hcl`, `versions.tf`, `providers.tf`, `main.tf`).
-  - *CSV & Plain-Text:* Generic vulnerability / issue-tracker CSV & JSON exports (Jira, ServiceNow, Qualys, Wiz, Tenable, custom audits), `build.gradle`, `requirements.txt`, `poetry.lock`, `go.mod`, `Cargo.lock`, and `Dockerfile`.
-- One-click **Load Sample Enterprise Repo** sandbox for instant evaluation.
-- Classifies every finding into `PREDICTED_EARLY`, `ACTIVE_VIT`, `BUILD_DRIFT`, or `BASE_IMAGE_RISK` with **First Found & Age**, SLA tracking, CISA KEV flags, Go / Rust / .NET / Maven / npm / PyPI / Terraform upgrade diffs, Manager executive pivot matrices, and exports (**Executive PDF**, **Executive JSON**, **SARIF 2.1.0**, **CycloneDX 1.5 SBOM + VEX**, **Action Plan Markdown**, and **Formula-Safe CSV**).
-
-### Offline (Strict Air-Gapped) vs. Live Mode
-
-| Capability | Strict Air-Gapped Mode (0 Bytes Egress) | Live Mode (Read-Only Allowlist) |
-| :--- | :--- | :--- |
-| **Local Manifests, Lockfiles, Container YAML & Terraform HCL** (`pom.xml`, `.csproj`, `package.json`, `pnpm-lock.yaml`, `bun.lock`, `go.mod`, `Cargo.lock`, `poetry.lock`, `docker-compose.yml`, `.tf`, `.terraform.lock.hcl`, etc.) | Parses locally and correlates against bundled OSV snapshot, CISA KEV snapshot, and cached IndexedDB advisories | Hydrates live OSV/deps.dev advisories (coordinate-only, zero source code) and caches them locally in IndexedDB |
-| **SBOMs, Scanner Reports & Tracker CSVs** (Trivy, Grype, CycloneDX JSON/XML + VEX, SPDX, OWASP DC XML, SARIF, Snyk, npm audit, Xray, Prisma, Jira/ServiceNow CSV) | **100% Offline** — ingests embedded vulnerability findings + package inventory straight into the triage queue | Enriches inventory with live OSV/KEV/EPSS feeds and caches results locally |
-| **Instant GitHub Repo Scan (Public & Private via PAT)** | **Hard-Blocked** at `guardedFetch()` layer (prompts to switch to Live Mode or upload local files) | Fetches public manifests read-only (`GET`) or private manifests via in-memory fine-grained PAT (`api.github.com` only), then works offline after switching back to Air-Gap |
-| **Hardened Code Playbooks & Exports** (PDF, SARIF, CycloneDX VEX, CSV, Markdown) | **100% Offline** | **100% Offline** |
-
-### 3. Global Threat Radar (OSS, Cloud & IaC)
-- Live multi-source advisories from **GitHub Security Advisories (GHSA)**, **NIST NVD 2.0**, **OSV.dev**, and **CISA KEV** with `First Found / Published` timestamps and automatic cross-highlighting against your uploaded repository.
-- Covers **Cloud / IaC** (HashiCorp, Azure, AWS, Kubernetes, Terraform) alongside `Maven`, `npm`, `PyPI`, `Go`, `crates.io`, `NuGet`, `Debian`, and `Alpine`, with customizable Tech Stack Profiles and configurable refresh cadence.
-
-### 4. Library Version Advisor
-- Check any Maven, npm, PyPI, Go, Rust, or NuGet library against Open Source Insights (`api.deps.dev`) and OSV to pick a verified clean upgrade version, inspect release history, review supply-chain guardrails, and copy manifest snippets before editing build files.
-
-### 5. Hardened Code Fixes & Staging Checks
-- Community-maintainable JSON rule packs under [`src/rules/`](./src/rules):
-  - `java-spring.json`
-  - `typescript-node.json`
-  - `python-api.json`
-  - `dockerfile.json`
-  - `cloud-iac.json`
-  - `owasp-cwe-map.json`
-- Side-by-side **Vulnerable Code vs. Hardened Fix** diffs plus benign staging verification checklists.
-
----
-
-## Quick Start
-
-**Live Demo (GitHub Pages):** `https://stackguard-gman.github.io/VulLens/`
+## Quality, Accessibility & Supply-Chain Verification
 
 ```bash
-git clone https://github.com/stackguard-gman/VulLens.git
-cd VulLens
-npm ci   # installs exactly what package-lock.json pins (CI uses the same)
-npm run dev
+npm run lint            # TypeScript strict type-check + Biome security & lint rules (0 warnings)
+npm run test:coverage   # Node unit & fake-indexeddb persistence suite with coverage gate
+cargo test --locked --manifest-path rust-engine/Cargo.toml
+npm audit --audit-level=high
+npm run scan:ci         # VulnLens self-scan (manifests + GitHub Actions workflows)
+npm run build && npm run size   # Production build + gzipped first-load & lazy-chunk budget gate
+npm run test:e2e        # Playwright E2E + @axe-core/playwright WCAG 2.1 A/AA accessibility gate
 ```
 
-### Updating Local Git Remote (After Account Rename)
+## Governance & License
 
-If you previously cloned this repository under an older GitHub handle, point your local clone to the `stackguard-gman` remote:
-
-```bash
-git remote set-url origin https://github.com/stackguard-gman/VulLens.git
-git remote -v
-git push -u origin main
-```
-
----
-
-## Private Repository Scanning with GitHub PAT
-
-VulnLens supports scanning private GitHub repositories using a **fine-grained Personal Access Token (PAT)** with minimal **`Contents: Read-only`** permission on selected repositories.
-
-### Security Guarantees
-- **Browser UI (In-Memory Only):** When entered in the optional **Private Repo? Add Session PAT** field, the token stays strictly in React component memory for the active tab. It is **never** written to `IndexedDB`, `localStorage`, `sessionStorage`, or exported `.json` workspaces, and is cleared automatically on tab reload or **Clear Token**.
-- **Strict Host Isolation:** The browser `guardedFetch()` layer strips `Authorization` headers on any host other than `api.github.com`. Tokens are never sent to OSV, NVD, CISA, deps.dev, or EPSS, and are never logged to the Privacy & Audit panel.
-- **CLI & GitHub Actions CI (Environment Variable / Secret Only):** Never prefix private tokens with `VITE_` or bake them into static frontend builds. Pass them exclusively via environment variables (`GITHUB_PAT`) or GitHub Actions Secrets (`secrets.VULNLENS_GITHUB_PAT`):
-
-```bash
-# Local CLI scan against a private repository (never pass tokens as CLI flags)
-export GITHUB_PAT="github_pat_..."
-npm run cli -- --repo stackguard-gman/private-service --threshold 8.0
-```
-
----
-
-## Build, Unit Tests & Playwright E2E CI
-
-```bash
-npm run lint        # TypeScript type-checking
-npm test            # 37+ automated parser, correlation, PAT & security guardrail unit tests
-npm run build       # Static production bundle in dist/ (GitHub Pages ready)
-
-# End-to-End Browser Verification (Playwright)
-npx playwright install --with-deps chromium
-npm run test:e2e    # Runs Chromium E2E suite against the built app
-npm run test:e2e:demo  # Records HD walkthrough videos into test-results/ (gitignored)
-```
-
-Every push and pull request to `main` runs `.github/workflows/ci.yml`, executing TypeScript checks, unit tests, production build, and Playwright E2E tests—automatically uploading the build bundle, Playwright HTML report, traces, screenshots, and failure videos via `actions/upload-artifact@v7` for post-run inspection.
-
----
-
-## Open-Source Governance & Security
-
-- **Repository:** [`https://github.com/stackguard-gman/VulLens`](https://github.com/stackguard-gman/VulLens)
-- **Security Policy & Private Disclosure**: See [`SECURITY.md`](./SECURITY.md)
-- **Contributing Guidelines**: See [`CONTRIBUTING.md`](./CONTRIBUTING.md)
-- **Code of Conduct**: See [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
-- **Automated Updates & Scanning**: Configured via [`.github/dependabot.yml`](./.github/dependabot.yml), [`.github/workflows/ci.yml`](./.github/workflows/ci.yml), [`.github/workflows/codeql.yml`](./.github/workflows/codeql.yml), and [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml).
-
-## License
-
-Licensed under the [Apache License 2.0](./LICENSE).
-
-## v2.0 additions
-
-- **33 input formats** — adds `yarn.lock`, `pyproject.toml`, `uv.lock`, `Cargo.toml`, `composer.lock`, `Gemfile.lock` and GitHub Actions workflows (unpinned actions, `pull_request_target`, excessive permissions).
-- **Real scoring** — CVSS v3.x vector calculator; live FIRST.org EPSS (provenance-tagged *Live* vs *Estimated*; skipped in Air-Gap mode).
-- **No silent caps** — live OSV hydration raised 45 → 250; GitHub scan 12 → 40 manifests.
-- **Policy-as-code** (`src/lib/policy-engine.ts`) — KEV, CVSS×EPSS, SLA, EOL images, expiring waivers; Release Go/No-Go in the PO/SecEng/Architect views.
-- **Persona panels** — Dev Upgrade Planner (+ patch commands), PO sprint ticket CSV, SecEng risk quadrant, Architect posture.
-- **Secure-coding rules** — 20 → 33 (Go, Rust, .NET, GitHub Actions); word-boundary matching.
-- **Unified CLI** — `npm run cli -- package-lock.json .github/workflows/ci.yml --policy .vulnlens-policy.json --format sarif|vex|json|md|upgrade` (exit 1 on policy FAIL).
-- **Agent Skills** — persona skills live locally under `.agents/` (git-ignored, not published).
+- **Security Vulnerabilities:** See [SECURITY.md](./SECURITY.md) for GitHub Private Vulnerability Reporting and SLA timelines.
+- **Contributing & Code of Conduct:** See [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
+- **Changelog:** See [CHANGELOG.md](./CHANGELOG.md).
+- **License:** [Apache License 2.0](./LICENSE).

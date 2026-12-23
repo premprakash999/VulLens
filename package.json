@@ -1,12 +1,14 @@
 {
   "name": "vulnlens",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
+    "build:offline": "vite build --base=./",
     "build:wasm": "wasm-pack build rust-engine --target web --release --out-dir ../public/wasm",
+    "serve": "node scripts/serve.mjs",
     "scan:ci": "node --import ./scripts/ts-alias-loader.mjs scripts/vulnlens-cli.mjs --root . --threshold 8.0",
     "size": "node scripts/check-bundle-size.mjs",
     "preview": "vite preview",
