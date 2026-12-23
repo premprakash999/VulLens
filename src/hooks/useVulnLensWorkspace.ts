@@ -32,6 +32,11 @@ import { DEFAULT_POLICY, parsePolicyConfig } from '@/src/lib/policy-engine';
 import { generateSafeId, sanitizeErrorMessage, sanitizeImportedWorkspace } from '@/src/lib/sanitize';
 import { syncGlobalThreatRadar } from '@/src/lib/threat-radar';
 import { initRustWasmEngine } from '@/src/lib/wasm-bridge';
+import {
+  mergeWorkspaceSettings,
+  resolveSnapshotSettings,
+  type WorkspaceSettings,
+} from '@/src/lib/workspace-merge';
 import { buildWorkspaceSnapshot } from '@/src/lib/workspace-snapshot';
 import type {
   ArtifactScanRecord,
@@ -147,34 +152,58 @@ export function useVulnLensWorkspace() {
     setBannerMessage,
   });
 
+  // The two local sides of the cross-tab settings merge in applySyncedSnapshot: this render's
+  // settings, and the settings storage held when this tab last loaded, saved or synced it.
+  const currentSettings: WorkspaceSettings = {
+    networkMode,
+    userRole,
+    themeMode,
+    alertCvssThreshold,
+    browserNotificationsEnabled,
+    intelligenceSource,
+    refreshIntervalMinutes,
+    activeProfileId,
+    customProfiles,
+    policyConfig,
+  };
+  const currentSettingsRef = useRef<WorkspaceSettings>(currentSettings);
+  currentSettingsRef.current = currentSettings;
+  const syncedSettingsRef = useRef<WorkspaceSettings>(currentSettings);
+
   /**
-   * Replaces this tab's in-memory workspace with a snapshot another tab just saved.
-   * Applies settings as well as data: otherwise this tab's next save would silently write its
-   * stale settings back (e.g. undo an Air-Gap switch made in the other tab).
+   * Replaces this tab's in-memory workspace data with a snapshot another tab just saved, and
+   * takes that tab's settings too: otherwise this tab's next save would silently write its stale
+   * settings back (e.g. undo an Air-Gap switch made in the other tab).
+   *
+   * A setting this tab changed that is not in storage yet (its debounced save was still pending,
+   * or lost the revision race) is kept rather than overwritten, and the merged workspace is saved
+   * again on top of the other tab's snapshot. Without this, toggling a setting while another tab
+   * was saving scan results could quietly undo the toggle.
    */
   const applySyncedSnapshot = useCallback((latest: WorkspaceSnapshot, fallbackRevision: number) => {
+    const local = currentSettingsRef.current;
+    const remote = resolveSnapshotSettings(latest, local);
+    const { settings, keptLocal } = mergeWorkspaceSettings(syncedSettingsRef.current, local, remote);
+    syncedSettingsRef.current = remote;
     workspaceRevisionRef.current = latest.revision ?? fallbackRevision;
-    skipNextSaveRef.current = true;
+    // Skip the next save only when this tab holds nothing that storage lacks.
+    skipNextSaveRef.current = keptLocal.length === 0;
     // Any in-flight correlation was computed from the data we are about to replace.
     correlationAbortRef.current?.abort();
     correlationGenRef.current++;
     parsedBundleCacheRef.current.clear();
-    if (latest.networkMode === 'AIR_GAPPED') githubAbortRef.current?.abort();
-    setNetworkMode(latest.networkMode);
-    setNetworkModeGuard(latest.networkMode);
-    if (latest.userRole) setUserRole(latest.userRole);
-    if (latest.themeMode) setThemeMode(latest.themeMode);
-    if (latest.alertCvssThreshold !== undefined) setAlertCvssThreshold(latest.alertCvssThreshold);
-    if (latest.browserNotificationsEnabled !== undefined) {
-      setBrowserNotificationsEnabled(latest.browserNotificationsEnabled);
-    }
-    if (latest.intelligenceSource) setIntelligenceSource(latest.intelligenceSource);
-    if (latest.refreshIntervalMinutes !== undefined) {
-      setRefreshIntervalMinutes(latest.refreshIntervalMinutes);
-    }
-    setCustomProfiles(latest.customProfiles || []);
-    setActiveProfileId(latest.activeProfileId || 'profile-all');
-    setPolicyConfig(latest.policyConfig ? parsePolicyConfig(latest.policyConfig) : DEFAULT_POLICY);
+    if (settings.networkMode === 'AIR_GAPPED') githubAbortRef.current?.abort();
+    setNetworkMode(settings.networkMode);
+    setNetworkModeGuard(settings.networkMode);
+    setUserRole(settings.userRole);
+    setThemeMode(settings.themeMode);
+    setAlertCvssThreshold(settings.alertCvssThreshold);
+    setBrowserNotificationsEnabled(settings.browserNotificationsEnabled);
+    setIntelligenceSource(settings.intelligenceSource);
+    setRefreshIntervalMinutes(settings.refreshIntervalMinutes);
+    setCustomProfiles(settings.customProfiles);
+    setActiveProfileId(settings.activeProfileId);
+    setPolicyConfig(settings.policyConfig);
     setDocuments(latest.documents || []);
     setPackages(latest.packages || []);
     setVitRecords(latest.vitRecords || []);
@@ -211,6 +240,7 @@ export function useVulnLensWorkspace() {
         setTriageNotes({});
         setCustomKevCatalog(null);
         setPolicyConfig(DEFAULT_POLICY);
+        syncedSettingsRef.current = { ...syncedSettingsRef.current, policyConfig: DEFAULT_POLICY };
         setBannerMessage({
           tone: 'info',
           text: 'Workspace was wiped in another browser tab.',
@@ -265,11 +295,26 @@ export function useVulnLensWorkspace() {
       setThemeMode(initialTheme);
       setAlertCvssThreshold(initialThreshold);
       setBrowserNotificationsEnabled(initialNotifs);
+      const initialPolicy: PolicyConfig = saved?.policyConfig
+        ? parsePolicyConfig(saved.policyConfig)
+        : DEFAULT_POLICY;
+      syncedSettingsRef.current = {
+        networkMode: initialMode,
+        userRole: initialRole,
+        themeMode: initialTheme,
+        alertCvssThreshold: initialThreshold,
+        browserNotificationsEnabled: initialNotifs,
+        intelligenceSource: initialSource,
+        refreshIntervalMinutes: initialInterval,
+        activeProfileId: initialProfileId,
+        customProfiles: initialCustomProfiles,
+        policyConfig: initialPolicy,
+      };
 
       if (saved) {
         workspaceRevisionRef.current = saved.revision ?? 0;
         skipNextSaveRef.current = true;
-        if (saved.policyConfig) setPolicyConfig(parsePolicyConfig(saved.policyConfig));
+        if (saved.policyConfig) setPolicyConfig(initialPolicy);
         setDocuments(saved.documents || []);
         setPackages(saved.packages || []);
         setVitRecords(saved.vitRecords || []);
@@ -339,6 +384,18 @@ export function useVulnLensWorkspace() {
       void saveWorkspaceToDb(snapshot, workspaceRevisionRef.current)
         .then((nextRev) => {
           workspaceRevisionRef.current = nextRev;
+          syncedSettingsRef.current = {
+            networkMode,
+            userRole,
+            themeMode,
+            alertCvssThreshold,
+            browserNotificationsEnabled,
+            intelligenceSource,
+            refreshIntervalMinutes,
+            activeProfileId,
+            customProfiles,
+            policyConfig,
+          };
           broadcastWorkspaceSync({
             type: 'WORKSPACE_UPDATED',
             tabId: tabIdRef.current,
