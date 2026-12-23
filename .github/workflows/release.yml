@@ -1,0 +1,43 @@
+name: Release — SBOM & provenance
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build, SBOM, attest, publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - run: npm run size
+      - name: Package dist and generate CycloneDX SBOM
+        run: |
+          tar -czf vulnlens-dist.tgz -C dist .
+          npx cyclonedx-npm --omit dev --output-format JSON --output-file vulnlens-sbom.cdx.json
+          sha256sum vulnlens-dist.tgz vulnlens-sbom.cdx.json > SHA256SUMS
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            vulnlens-dist.tgz
+            vulnlens-sbom.cdx.json
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" vulnlens-dist.tgz vulnlens-sbom.cdx.json SHA256SUMS --generate-notes --verify-tag

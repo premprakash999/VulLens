@@ -1,0 +1,7 @@
+# Default owners; required review via branch protection
+* @stackguard-gman
+/.github/ @stackguard-gman
+/public/_headers @stackguard-gman
+/index.html @stackguard-gman
+/src/lib/network-guard.ts @stackguard-gman
+/src/lib/sanitize.ts @stackguard-gman

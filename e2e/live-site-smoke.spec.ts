@@ -21,7 +21,9 @@ test.describe('Live Deployed Production Smoke Verification', () => {
       if (msg.type() === 'error') {
         const text = msg.text();
         // Ignore expected simulated egress-block logs during the intentional Air-Gap audit click
-        if (!text.includes('Air-Gapped Mode') && !text.includes('net::ERR_FAILED')) {
+        if (!text.includes('Air-Gapped Mode') && !text.includes('net::ERR_FAILED') &&
+          // GitHub-hosted runner networking quirk (Private Network Access); not an app defect
+          !/loopback|address space/i.test(text)) {
           runtimeErrors.push(`console.error: ${text}`);
         }
       }
