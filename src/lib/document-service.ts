@@ -4,6 +4,13 @@
  */
 
 import {
+  getParserPluginForType,
+  matchCustomParserPlugin,
+  type ParserPluginOutput,
+  registerBuiltinParserPlugins,
+  sanitizeParserPluginOutput,
+} from '@/src/lib/parser-registry';
+import {
   detectSourceFileType,
   parseArtifactScanJson,
   parseBuildGradle,
@@ -256,6 +263,8 @@ const PARSER_STRATEGIES: Readonly<Record<SourceFileType, DocumentParserStrategy>
   },
 };
 
+registerBuiltinParserPlugins(PARSER_STRATEGIES);
+
 export function parseSingleDocument(
   filename: string,
   content: string,
@@ -270,9 +279,13 @@ export function parseSingleDocument(
       };
     }
 
-    const fileType = explicitType || detectSourceFileType(filename, content);
-    const strategy = PARSER_STRATEGIES[fileType];
-    const output = strategy(content, filename);
+    const customPlugin = explicitType ? undefined : matchCustomParserPlugin(filename, content);
+    const fileType = customPlugin?.fileType ?? explicitType ?? detectSourceFileType(filename, content);
+    const plugin = customPlugin ?? getParserPluginForType(fileType);
+    const rawOutput: ParserPluginOutput = plugin
+      ? plugin.parse(content, filename)
+      : PARSER_STRATEGIES[fileType](content, filename);
+    const output = customPlugin ? sanitizeParserPluginOutput(rawOutput) : rawOutput;
 
     const packages = output.packages ?? [];
     const vits = output.vits ?? [];
