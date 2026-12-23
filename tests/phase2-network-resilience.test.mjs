@@ -266,16 +266,21 @@ describe('mapWithConcurrency', () => {
   });
 
   it('starts the next item as soon as a slot frees up (no chunk stalls)', async () => {
-    const started = [];
-    const delays = [60, 5, 5, 5, 5];
-    const t0 = Date.now();
+    // Checks the order of events rather than wall-clock times, so timer granularity and
+    // slow runners (e.g. with coverage enabled) cannot make it flaky.
+    const events = [];
+    const delays = [200, 5, 5, 5, 5];
     await mapWithConcurrency(delays, 2, async (ms, i) => {
-      started.push([i, Date.now() - t0]);
+      events.push(`start ${i}`);
       await new Promise((r) => setTimeout(r, ms));
+      events.push(`end ${i}`);
     });
-    // With fixed chunks of 2, item 2 would wait for the 60ms item; with a pool it starts ~5ms in.
-    const item2Start = started.find(([i]) => i === 2)[1];
-    assert.ok(item2Start < 40, `item 2 started at ${item2Start}ms`);
+    // With fixed chunks of 2, item 2 would only start after the slow item 0 finished; with a
+    // pool it takes the slot item 1 frees, while item 0 is still running.
+    assert.ok(
+      events.indexOf('start 2') < events.indexOf('end 0'),
+      `item 2 waited for the slow item: ${events.join(', ')}`
+    );
   });
 
   it('records rejections like Promise.allSettled', async () => {
