@@ -1,0 +1,7 @@
+{
+  "$comment": "Gzipped byte budgets enforced by scripts/check-bundle-size.mjs after `npm run build`. Raise a limit only deliberately, in the same PR that needs it, and say why in the PR description.",
+  "initialJsGzipBytes": 275000,
+  "initialCssGzipBytes": 50000,
+  "largestChunkGzipBytes": 260000,
+  "lazyOnlyChunks": ["vendor-pdf"]
+}

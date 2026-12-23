@@ -22,7 +22,11 @@ const ALLOWED_SOURCES = new Set<IntelligenceSource>(['UNIFIED', 'GHSA', 'OSV', '
 const ALLOWED_INTERVALS = new Set<RefreshIntervalMinutes>([0, 5, 15, 30]);
 
 const DB_NAME = 'vulnlens_local_workbench_v1';
-const DB_VERSION = 2;
+// v3: adds osv_cache `by_cachedAt` index so the advisory cache can evict oldest entries first.
+const DB_VERSION = 3;
+
+/** Upper bound on cached OSV advisories; oldest (by cachedAt) are evicted beyond this. */
+export const OSV_CACHE_MAX_ENTRIES = 5000;
 
 const STORE_WORKSPACE = 'workspace';
 const STORE_OSV_CACHE = 'osv_cache';
@@ -215,9 +219,14 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_WORKSPACE)) {
         db.createObjectStore(STORE_WORKSPACE, { keyPath: 'key' });
       }
-      if (!db.objectStoreNames.contains(STORE_OSV_CACHE)) {
-        const store = db.createObjectStore(STORE_OSV_CACHE, { keyPath: 'cacheKey' });
-        store.createIndex('by_id', 'id', { unique: false });
+      const osvStore = db.objectStoreNames.contains(STORE_OSV_CACHE)
+        ? req.transaction?.objectStore(STORE_OSV_CACHE)
+        : db.createObjectStore(STORE_OSV_CACHE, { keyPath: 'cacheKey' });
+      if (osvStore && !osvStore.indexNames.contains('by_id')) {
+        osvStore.createIndex('by_id', 'id', { unique: false });
+      }
+      if (osvStore && !osvStore.indexNames.contains('by_cachedAt')) {
+        osvStore.createIndex('by_cachedAt', 'cachedAt', { unique: false });
       }
       if (!db.objectStoreNames.contains(STORE_TRIAGE_NOTES)) {
         db.createObjectStore(STORE_TRIAGE_NOTES, { keyPath: 'findingId' });
@@ -467,6 +476,8 @@ export async function saveRadarFeedToDb(items: RadarVulnerability[], syncedAt: s
       };
       tx.objectStore(STORE_RADAR_CACHE).put(payload);
       tx.oncomplete = () => resolve();
+      // Quota errors abort the transaction; without onabort this promise could hang forever.
+      tx.onabort = () => reject(tx.error ?? new Error('Radar cache write aborted.'));
       tx.onerror = () => reject(tx.error);
     });
   } catch {
@@ -522,12 +533,62 @@ export async function putCachedOsvAdvisory(advisory: OsvAdvisory): Promise<void>
     };
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_OSV_CACHE, 'readwrite');
-      tx.objectStore(STORE_OSV_CACHE).put(record);
+      const store = tx.objectStore(STORE_OSV_CACHE);
+      store.put(record);
+      // Drop superseded copies of the same advisory (older `modified` stamps) in the same
+      // transaction; otherwise every upstream edit leaves a stale copy behind forever.
+      if (store.indexNames.contains('by_id')) {
+        const cursorReq = store.index('by_id').openKeyCursor(IDBKeyRange.only(advisory.id));
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor) return;
+          if (cursor.primaryKey !== record.cacheKey) {
+            store.delete(cursor.primaryKey);
+          }
+          cursor.continue();
+        };
+      }
       tx.oncomplete = () => resolve();
+      // Quota errors abort the transaction; without onabort this promise could hang forever.
+      tx.onabort = () => reject(tx.error ?? new Error('OSV cache write aborted.'));
       tx.onerror = () => reject(tx.error);
     });
   } catch {
     // Non-fatal if browser blocks storage in private mode
+  }
+}
+
+/**
+ * Enforces OSV_CACHE_MAX_ENTRIES by deleting the oldest cached advisories (by cachedAt).
+ * Cached advisories are only an accelerator — evicted entries are simply re-fetched
+ * from OSV.dev next time — so this is always safe. Returns the number of evicted entries.
+ */
+export async function pruneOsvCache(maxEntries: number = OSV_CACHE_MAX_ENTRIES): Promise<number> {
+  try {
+    const db = await openDb();
+    return await new Promise<number>((resolve, reject) => {
+      const tx = db.transaction(STORE_OSV_CACHE, 'readwrite');
+      const store = tx.objectStore(STORE_OSV_CACHE);
+      let evicted = 0;
+      const countReq = store.count();
+      countReq.onsuccess = () => {
+        const excess = countReq.result - Math.max(0, maxEntries);
+        if (excess <= 0 || !store.indexNames.contains('by_cachedAt')) return;
+        const cursorReq = store.index('by_cachedAt').openKeyCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor || evicted >= excess) return;
+          store.delete(cursor.primaryKey);
+          evicted++;
+          cursor.continue();
+        };
+      };
+      tx.oncomplete = () => resolve(evicted);
+      tx.onabort = () => reject(tx.error ?? new Error('OSV cache prune aborted.'));
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    return 0;
   }
 }
 

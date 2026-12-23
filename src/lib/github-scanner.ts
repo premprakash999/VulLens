@@ -1,4 +1,4 @@
-import { guardedFetch } from '@/src/lib/network-guard';
+import { resilientFetch } from '@/src/lib/http-resilience';
 
 export interface ParsedGitHubRepoTarget {
   readonly owner: string;
@@ -256,7 +256,7 @@ export async function scanPublicGitHubRepo(
   let branch = target.branch;
   let isPrivate = false;
   if (!branch || authenticated) {
-    const repoRes = await guardedFetch(
+    const repoRes = await resilientFetch(
       `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}`,
       {
         method: 'GET',
@@ -316,7 +316,7 @@ export async function scanPublicGitHubRepo(
     .split('/')
     .map((seg) => encodeURIComponent(seg))
     .join('/');
-  const treeRes = await guardedFetch(
+  const treeRes = await resilientFetch(
     `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/git/trees/${encodedBranch}?recursive=1`,
     {
       method: 'GET',
@@ -391,7 +391,7 @@ export async function scanPublicGitHubRepo(
         // Use CORS-safe GitHub Contents API when PAT-authenticated (works seamlessly on private repos);
         // keep fast public raw.githubusercontent.com fetch when unauthenticated.
         const res = authenticated
-          ? await guardedFetch(
+          ? await resilientFetch(
               `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`,
               {
                 method: 'GET',
@@ -399,7 +399,7 @@ export async function scanPublicGitHubRepo(
                 signal,
               }
             )
-          : await guardedFetch(
+          : await resilientFetch(
               `https://raw.githubusercontent.com/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/${encodedBranch}/${encodedPath}`,
               { method: 'GET', signal }
             );

@@ -7,7 +7,8 @@ import {
   type OsvNativeEcosystem,
 } from '@/src/data/radar-snapshot';
 import { loadRadarFeedFromDb, saveRadarFeedToDb } from '@/src/lib/indexeddb';
-import { AirGapBlockedError, guardedFetch } from '@/src/lib/network-guard';
+import { AirGapBlockedError } from '@/src/lib/network-guard';
+import { mapWithConcurrency, resilientFetch } from '@/src/lib/http-resilience';
 import { sanitizeReferences } from '@/src/lib/sanitize';
 import { extractFixedVersionFromEvents } from '@/src/lib/semver';
 import { findMatchingRule, mapCweToOwasp } from '@/src/rules';
@@ -388,7 +389,7 @@ async function fetchGhsaLiveFeed(
       }
     }
 
-    const res = await guardedFetch(url, {
+    const res = await resilientFetch(url, {
       method: 'GET',
       headers: { Accept: 'application/vnd.github+json' },
     });
@@ -502,7 +503,7 @@ async function fetchOsvLiveWatchlistFeed(
   }
 
   try {
-    const batchRes = await guardedFetch('https://api.osv.dev/v1/querybatch', {
+    const batchRes = await resilientFetch('https://api.osv.dev/v1/querybatch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -593,24 +594,18 @@ async function fetchOsvLiveWatchlistFeed(
     }
 
     const hydrated: RadarVulnerability[] = [];
-    const chunkSize = 8;
-    for (let i = 0; i < newest.length; i += chunkSize) {
-      const chunk = newest.slice(i, i + chunkSize);
-      const settled = await Promise.allSettled(
-        chunk.map(async (entry) => {
-          const r = await guardedFetch(
-            `https://api.osv.dev/v1/vulns/${encodeURIComponent(entry.id)}`,
-            { method: 'GET' }
-          );
-          if (!r.ok) return null;
-          const adv = (await r.json()) as OsvAdvisory;
-          return mapOsvAdvisoryToRadar(adv, entry.osvEco, entry.pkg, kevMap, entry.eco);
-        })
+    const settled = await mapWithConcurrency(newest, 8, async (entry) => {
+      const r = await resilientFetch(
+        `https://api.osv.dev/v1/vulns/${encodeURIComponent(entry.id)}`,
+        { method: 'GET' }
       );
-      for (const s of settled) {
-        if (s.status === 'fulfilled' && s.value) {
-          hydrated.push(s.value);
-        }
+      if (!r.ok) return null;
+      const adv = (await r.json()) as OsvAdvisory;
+      return mapOsvAdvisoryToRadar(adv, entry.osvEco, entry.pkg, kevMap, entry.eco);
+    });
+    for (const s of settled) {
+      if (s.status === 'fulfilled' && s.value) {
+        hydrated.push(s.value);
       }
     }
 
@@ -769,7 +764,7 @@ async function fetchNvd2Feed(
         ? `https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${encodeURIComponent(trimmed.toUpperCase())}`
         : `https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=${encodeURIComponent(trimmed)}&resultsPerPage=${pageSize}`;
 
-      const res = await guardedFetch(baseUrl, {
+      const res = await resilientFetch(baseUrl, {
         method: 'GET',
         headers: { Accept: 'application/json' },
       });
@@ -791,7 +786,7 @@ async function fetchNvd2Feed(
       // NVD keyword search returns oldest CVEs first — jump to the newest tail
       if (!isDirectCve && totalResults > pageSize) {
         const tailStart = Math.max(0, totalResults - pageSize);
-        const tailRes = await guardedFetch(`${baseUrl}&startIndex=${tailStart}`, {
+        const tailRes = await resilientFetch(`${baseUrl}&startIndex=${tailStart}`, {
           method: 'GET',
           headers: { Accept: 'application/json' },
         });
@@ -826,7 +821,7 @@ async function fetchNvd2Feed(
 
     const pageSize = 25;
     let windowHours = 24;
-    let res = await guardedFetch(buildWindowUrl(windowHours, pageSize), {
+    let res = await resilientFetch(buildWindowUrl(windowHours, pageSize), {
       method: 'GET',
       headers: { Accept: 'application/json' },
     });
@@ -850,7 +845,7 @@ async function fetchNvd2Feed(
     // If last 24h had zero entries (rare holiday/weekend lull), widen to 72h
     if (totalResults === 0) {
       windowHours = 72;
-      res = await guardedFetch(buildWindowUrl(windowHours, pageSize), {
+      res = await resilientFetch(buildWindowUrl(windowHours, pageSize), {
         method: 'GET',
         headers: { Accept: 'application/json' },
       });
@@ -863,7 +858,7 @@ async function fetchNvd2Feed(
     // Jump to the newest tail so we get the latest CVEs from the past hour, not 24h ago
     if (totalResults > pageSize) {
       const tailStart = Math.max(0, totalResults - pageSize);
-      const tailRes = await guardedFetch(buildWindowUrl(windowHours, pageSize, tailStart), {
+      const tailRes = await resilientFetch(buildWindowUrl(windowHours, pageSize, tailStart), {
         method: 'GET',
         headers: { Accept: 'application/json' },
       });
@@ -912,7 +907,7 @@ async function fetchCisaKevLive(
 
   for (const url of endpoints) {
     try {
-      const res = await guardedFetch(url, {
+      const res = await resilientFetch(url, {
         method: 'GET',
         headers: { Accept: 'application/json' },
       });
@@ -960,7 +955,7 @@ async function enrichWithLiveEpss(items: RadarVulnerability[]): Promise<RadarVul
   if (cveIds.length === 0) return items;
 
   try {
-    const res = await guardedFetch(
+    const res = await resilientFetch(
       `https://api.first.org/data/v1/epss?cve=${encodeURIComponent(cveIds.join(','))}`,
       { method: 'GET', headers: { Accept: 'application/json' } }
     );
@@ -1043,7 +1038,7 @@ export async function searchGlobalThreatsLive(params: {
   const osvPromise = (async (): Promise<{ items: RadarVulnerability[]; total: number }> => {
     try {
       if (isDirectId) {
-        const res = await guardedFetch(
+        const res = await resilientFetch(
           `https://api.osv.dev/v1/vulns/${encodeURIComponent(trimmed.toUpperCase())}`,
           { method: 'GET' }
         );
@@ -1104,7 +1099,7 @@ export async function searchGlobalThreatsLive(params: {
 
       if (targets.length === 0) return { items: [], total: 0 };
 
-      const batchRes = await guardedFetch('https://api.osv.dev/v1/querybatch', {
+      const batchRes = await resilientFetch('https://api.osv.dev/v1/querybatch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1147,22 +1142,17 @@ export async function searchGlobalThreatsLive(params: {
         .slice(0, 24);
 
       const items: RadarVulnerability[] = [];
-      for (let i = 0; i < newest.length; i += 8) {
-        const chunk = newest.slice(i, i + 8);
-        const settled = await Promise.allSettled(
-          chunk.map(async (c) => {
-            const r = await guardedFetch(
-              `https://api.osv.dev/v1/vulns/${encodeURIComponent(c.id)}`,
-              { method: 'GET' }
-            );
-            if (!r.ok) return null;
-            const adv = (await r.json()) as OsvAdvisory;
-            return mapOsvAdvisoryToRadar(adv, c.osvEco, c.pkg, kevMap, c.eco);
-          })
+      const settled = await mapWithConcurrency(newest, 8, async (c) => {
+        const r = await resilientFetch(
+          `https://api.osv.dev/v1/vulns/${encodeURIComponent(c.id)}`,
+          { method: 'GET' }
         );
-        for (const s of settled) {
-          if (s.status === 'fulfilled' && s.value) items.push(s.value);
-        }
+        if (!r.ok) return null;
+        const adv = (await r.json()) as OsvAdvisory;
+        return mapOsvAdvisoryToRadar(adv, c.osvEco, c.pkg, kevMap, c.eco);
+      });
+      for (const s of settled) {
+        if (s.status === 'fulfilled' && s.value) items.push(s.value);
       }
 
       return { items, total: candidates.size };

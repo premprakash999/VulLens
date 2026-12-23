@@ -1,6 +1,7 @@
 import { BUNDLED_OSV_ADVISORIES } from '@/src/data/bundled-advisories';
-import { getCachedOsvAdvisory, putCachedOsvAdvisory } from '@/src/lib/indexeddb';
-import { AirGapBlockedError, guardedFetch, recordNetworkAudit } from '@/src/lib/network-guard';
+import { getCachedOsvAdvisory, pruneOsvCache, putCachedOsvAdvisory } from '@/src/lib/indexeddb';
+import { AirGapBlockedError, recordNetworkAudit } from '@/src/lib/network-guard';
+import { mapWithConcurrency, resilientFetch } from '@/src/lib/http-resilience';
 import { sanitizeReferences } from '@/src/lib/sanitize';
 import { isVersionAffectedByRange } from '@/src/lib/semver';
 import type { NetworkMode, OsvAdvisory, ParsedPackage } from '@/src/types/vulnlens';
@@ -76,7 +77,7 @@ async function fetchFullOsvAdvisory(
     return { advisory: cached, fromCache: true };
   }
 
-  const res = await guardedFetch(`https://api.osv.dev/v1/vulns/${encodeURIComponent(stub.id)}`, {
+  const res = await resilientFetch(`https://api.osv.dev/v1/vulns/${encodeURIComponent(stub.id)}`, {
     method: 'GET',
     headers: { Accept: 'application/json' },
     signal,
@@ -181,7 +182,7 @@ export async function queryVulnerabilitiesForPackages(
         safetyPages++;
         liveQueriesCount++;
 
-        const response = await guardedFetch('https://api.osv.dev/v1/querybatch', {
+        const response = await resilientFetch('https://api.osv.dev/v1/querybatch', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ queries: pending.map((item) => item.query) }),
@@ -246,27 +247,41 @@ export async function queryVulnerabilitiesForPackages(
       .slice(0, MAX_LIVE_HYDRATE);
     const CONCURRENCY = 12;
 
-    for (let i = 0; i < stubArray.length; i += CONCURRENCY) {
-      if (signal?.aborted) {
-        throw new DOMException('OSV query aborted', 'AbortError');
-      }
-      const chunk = stubArray.slice(i, i + CONCURRENCY);
-      onProgress?.(
-        `Hydrating live OSV advisories (${Math.min(i + chunk.length, stubArray.length)}/${stubArray.length})...`
-      );
-      const settled = await Promise.allSettled(chunk.map((s) => fetchFullOsvAdvisory(s, signal)));
-      for (const res of settled) {
-        if (res.status === 'fulfilled' && res.value.advisory) {
-          hydratedById.set(res.value.advisory.id, res.value.advisory);
-          if (res.value.fromCache) {
-            cacheHitsCount++;
-          } else {
-            liveQueriesCount++;
+    if (stubArray.length > 0) {
+      onProgress?.(`Hydrating live OSV advisories (0/${stubArray.length})...`);
+    }
+    // Rolling worker pool: a free slot immediately picks up the next advisory,
+    // so one slow response no longer stalls a whole fixed-size chunk.
+    const settled = await mapWithConcurrency(
+      stubArray,
+      CONCURRENCY,
+      (s) => fetchFullOsvAdvisory(s, signal),
+      {
+        signal,
+        onSettled: (done, total) => {
+          if (done === total || done % CONCURRENCY === 0) {
+            onProgress?.(`Hydrating live OSV advisories (${done}/${total})...`);
           }
-        } else {
-          failedHydrations++;
-        }
+        },
       }
+    );
+    for (const res of settled) {
+      if (res.status === 'fulfilled' && res.value.advisory) {
+        hydratedById.set(res.value.advisory.id, res.value.advisory);
+        if (res.value.fromCache) {
+          cacheHitsCount++;
+        } else {
+          liveQueriesCount++;
+        }
+      } else {
+        failedHydrations++;
+      }
+    }
+
+    // Keep the local advisory cache bounded. Only needed when new advisories were written;
+    // runs in the background and never fails the scan.
+    if (hydratedById.size > cacheHitsCount) {
+      void pruneOsvCache();
     }
 
     // Merge hydrated live/cached advisories with package keys

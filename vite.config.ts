@@ -60,6 +60,11 @@ export default defineConfig(() => {
         output: {
           // Stable vendor/data chunks improve long-term caching and keep the entry chunk small.
           manualChunks(id: string) {
+            // Vite's dynamic-import preload helper is needed by the entry chunk. Left unassigned,
+            // the bundler hoisted it into `vendor-pdf`, which forced the ~790 kB PDF library to be
+            // modulepreloaded on every page load. Keeping it in its own tiny chunk lets jsPDF stay
+            // truly lazy (loaded only when a report is exported).
+            if (id.includes('preload-helper')) return 'preload-helper';
             if (id.includes('node_modules')) {
               if (/[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'vendor-react';
               if (id.includes('jspdf') || id.includes('html2canvas') || id.includes('canvg')) return 'vendor-pdf';
