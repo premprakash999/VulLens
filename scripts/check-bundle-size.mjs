@@ -42,15 +42,21 @@ function assetPath(ref) {
   return join(distDir, ref.replace(/^(\.\/|\/)/, ''));
 }
 
-const tags = html.match(/<(script|link)\b[^>]*>/g) ?? [];
+// Read-only size measurement of our own build output (not a sanitizer). Matching is
+// case-insensitive and accepts either quote style so no tag variant is under-counted.
+const tags = html.match(/<(?:script|link)\b[^>]*>/gi) ?? [];
 const initialJs = new Set();
 const initialCss = new Set();
+const attr = (tag, name) => new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`, 'i').exec(tag)?.[1];
 for (const tag of tags) {
-  const ref = /\b(?:src|href)="([^"]+)"/.exec(tag)?.[1];
-  if (!ref || /^(https?:)?\/\//.test(ref)) continue;
-  if (tag.startsWith('<script') && /type="module"/.test(tag)) initialJs.add(ref);
-  else if (/rel="modulepreload"/.test(tag)) initialJs.add(ref);
-  else if (/rel="stylesheet"/.test(tag)) initialCss.add(ref);
+  const ref = attr(tag, 'src') ?? attr(tag, 'href');
+  if (!ref || /^(https?:)?\/\//i.test(ref)) continue;
+  const isScript = /^<script\b/i.test(tag);
+  const rel = (attr(tag, 'rel') ?? '').toLowerCase();
+  const type = (attr(tag, 'type') ?? '').toLowerCase();
+  if (isScript && type === 'module') initialJs.add(ref);
+  else if (rel === 'modulepreload') initialJs.add(ref);
+  else if (rel === 'stylesheet') initialCss.add(ref);
 }
 
 const sum = (refs) => [...refs].reduce((total, ref) => total + gzipSize(assetPath(ref)), 0);
