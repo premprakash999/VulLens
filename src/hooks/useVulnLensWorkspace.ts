@@ -1,28 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { hydrateFindingsWithLiveEpss } from '@/src/lib/epss-client';
-import { flushSync } from 'react-dom';
-import {
-  buildBundledRadarSnapshot,
-  DEFAULT_TECH_STACK_PROFILES,
-} from '@/src/data/radar-snapshot';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { DEFAULT_TECH_STACK_PROFILES } from '@/src/data/radar-snapshot';
 import { SAMPLE_ENTERPRISE_FILES } from '@/src/data/sample-sandbox';
-import { correlateWorkspaceFindings } from '@/src/lib/correlation-engine';
+import type { ActiveScreen, BannerMessage } from '@/src/hooks/workspace/types';
+import { useBrowserNotifications } from '@/src/hooks/workspace/useBrowserNotifications';
+import { useCorrelationRunner } from '@/src/hooks/workspace/useCorrelationRunner';
+import { usePersistenceStatus } from '@/src/hooks/workspace/usePersistenceStatus';
+import { useTechStackProfiles } from '@/src/hooks/workspace/useTechStackProfiles';
+import { useThemeMode } from '@/src/hooks/workspace/useThemeMode';
+import { useThreatRadar } from '@/src/hooks/workspace/useThreatRadar';
 import { type ParsedDocumentBundle, parseSingleDocument } from '@/src/lib/document-service';
 import { exportWorkspaceSnapshot } from '@/src/lib/exporters';
 import { clearGitHubScanCache, scanPublicGitHubRepo } from '@/src/lib/github-scanner';
 import {
   broadcastWorkspaceSync,
-  getStorageHeadroom,
-  isQuotaExceededError,
   loadWorkspaceFromDb,
   loadWorkspaceRecordFromDb,
-  requestPersistentStorage,
   saveTriageNoteToDb,
   saveTriageNotesBatchToDb,
   saveWorkspaceToDb,
   subscribeWorkspaceSync,
   wipeAllLocalStorage,
-  WORKSPACE_SCHEMA_VERSION,
   WorkspaceConflictError,
 } from '@/src/lib/indexeddb';
 import {
@@ -30,17 +27,12 @@ import {
   setNetworkModeGuard,
   subscribeNetworkAudit,
 } from '@/src/lib/network-guard';
-import { matchBundledAdvisories, packageKey, queryVulnerabilitiesForPackages } from '@/src/lib/osv-client';
 import { parseCisaKevJson } from '@/src/lib/parsers';
 import { DEFAULT_POLICY, parsePolicyConfig } from '@/src/lib/policy-engine';
 import { generateSafeId, sanitizeErrorMessage, sanitizeImportedWorkspace } from '@/src/lib/sanitize';
-import {
-  type LiveGlobalSearchResult,
-  searchGlobalThreatsLive,
-  type SourceFetchStatus,
-  syncGlobalThreatRadar,
-} from '@/src/lib/threat-radar';
+import { syncGlobalThreatRadar } from '@/src/lib/threat-radar';
 import { initRustWasmEngine } from '@/src/lib/wasm-bridge';
+import { buildWorkspaceSnapshot } from '@/src/lib/workspace-snapshot';
 import type {
   ArtifactScanRecord,
   CisaKevCatalog,
@@ -50,32 +42,16 @@ import type {
   NetworkMode,
   ParsedPackage,
   PolicyConfig,
-  RadarVulnerability,
   RefreshIntervalMinutes,
   ServiceNowVitRecord,
   SourceFileType,
-  TechStackProfile,
   ThemeMode,
   TriageNote,
   UserRole,
   WorkspaceSnapshot,
 } from '@/src/types/vulnlens';
 
-export type ActiveScreen = 'home' | 'repo' | 'radar' | 'advisor' | 'fixes' | 'settings';
-
-export interface BannerMessage {
-  readonly tone: 'info' | 'warning' | 'success';
-  readonly text: string;
-}
-
-/** Sticky, non-dismissable notice shown while local saving is failing or paused. */
-export interface PersistenceIssue {
-  readonly kind: 'save-failed' | 'quota' | 'paused';
-  readonly text: string;
-}
-
-/** Fraction of the origin storage quota at which we warn once per session. */
-const STORAGE_WARN_FRACTION = 0.9;
+export type { ActiveScreen, BannerMessage, PersistenceIssue } from '@/src/hooks/workspace/types';
 
 function isExpectedCancellation(reason: unknown): boolean {
   const name = (reason as { name?: unknown } | null)?.name;
@@ -85,27 +61,12 @@ function isExpectedCancellation(reason: unknown): boolean {
 export function useVulnLensWorkspace() {
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
   const [userRole, setUserRole] = useState<UserRole>('dev');
-  const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const [alertCvssThreshold, setAlertCvssThreshold] = useState<number>(8.0);
   const [policyConfig, setPolicyConfig] = useState<PolicyConfig>(DEFAULT_POLICY);
-  const [browserNotificationsEnabled, setBrowserNotificationsEnabled] = useState<boolean>(false);
 
   const [networkMode, setNetworkMode] = useState<NetworkMode>('LIVE_OSV');
   const [intelligenceSource, setIntelligenceSource] = useState<IntelligenceSource>('UNIFIED');
   const [refreshIntervalMinutes, setRefreshIntervalMinutes] = useState<RefreshIntervalMinutes>(5);
-  const [nextRefreshAt, setNextRefreshAt] = useState<number | null>(null);
-
-  const [customProfiles, setCustomProfiles] = useState<TechStackProfile[]>([]);
-  const [activeProfileId, setActiveProfileId] = useState<string>('profile-all');
-
-  const [radarItems, setRadarItems] = useState<RadarVulnerability[]>(() =>
-    buildBundledRadarSnapshot()
-  );
-  const [radarStatuses, setRadarStatuses] = useState<SourceFetchStatus[]>([]);
-  const [radarLastSyncedAt, setRadarLastSyncedAt] = useState<string | null>(null);
-  const [isRadarSyncing, setIsRadarSyncing] = useState(false);
-  const [liveSearchResult, setLiveSearchResult] = useState<LiveGlobalSearchResult | null>(null);
-  const [isLiveSearching, setIsLiveSearching] = useState(false);
 
   const [documents, setDocuments] = useState<IngestedDocument[]>([]);
   const [packages, setPackages] = useState<ParsedPackage[]>([]);
@@ -120,372 +81,71 @@ export function useVulnLensWorkspace() {
   const [bannerMessage, setBannerMessage] = useState<BannerMessage | null>(null);
   const [blockedAuditCount, setBlockedAuditCount] = useState(0);
   const [hydrated, setHydrated] = useState(false);
-  const [persistenceIssue, setPersistenceIssue] = useState<PersistenceIssue | null>(null);
 
   // Concurrency guards & parse memoization (prevents stale-write races & redundant re-parsing)
-  const correlationGenRef = useRef(0);
-  const correlationAbortRef = useRef<AbortController | null>(null);
   const githubAbortRef = useRef<AbortController | null>(null);
-  const radarGenRef = useRef(0);
-  const searchGenRef = useRef(0);
   const packagesRef = useRef<ParsedPackage[]>(packages);
   packagesRef.current = packages;
   const parsedBundleCacheRef = useRef<Map<string, ParsedDocumentBundle>>(new Map());
   const tabIdRef = useRef<string>(generateSafeId('tab'));
   const workspaceRevisionRef = useRef<number>(0);
   const skipNextSaveRef = useRef<boolean>(false);
-  // Set when stored data could not be read or was written by a newer version: all writes from
-  // this tab are paused so that data is never overwritten with an empty / downgraded workspace.
-  const persistenceBlockedRef = useRef<boolean>(false);
-  const saveErrorActiveRef = useRef<boolean>(false);
-  const persistRequestedRef = useRef<boolean>(false);
-  const storageWarnedRef = useRef<boolean>(false);
 
-  const reportStorageError = useCallback((err: unknown) => {
-    const quota = isQuotaExceededError(err);
-    saveErrorActiveRef.current = true;
-    setPersistenceIssue({
-      kind: quota ? 'quota' : 'save-failed',
-      text: quota
-        ? 'Browser storage is full — your latest changes are NOT saved locally. Export the workspace (.json) now, then remove large documents or wipe caches in Settings.'
-        : `Local save failed — your latest changes are NOT saved (${sanitizeErrorMessage(
-            err instanceof Error ? err.message : undefined
-          )}). Export the workspace (.json) to keep a copy.`,
-    });
-  }, []);
-
-  const handleSaveSucceeded = useCallback((hasDocuments: boolean) => {
-    if (saveErrorActiveRef.current) {
-      saveErrorActiveRef.current = false;
-      setPersistenceIssue(null);
-      setBannerMessage({ tone: 'success', text: 'Local saving has recovered — workspace saved.' });
-    }
-    if (hasDocuments && !persistRequestedRef.current) {
-      persistRequestedRef.current = true;
-      void requestPersistentStorage();
-    }
-    if (!storageWarnedRef.current) {
-      void getStorageHeadroom().then((headroom) => {
-        if (
-          storageWarnedRef.current ||
-          headroom?.usedFraction == null ||
-          headroom.usedFraction < STORAGE_WARN_FRACTION
-        ) {
-          return;
-        }
-        storageWarnedRef.current = true;
-        setBannerMessage({
-          tone: 'warning',
-          text: `Browser storage for VulnLens is ${Math.round(headroom.usedFraction * 100)}% full. Export your workspace and remove unused documents to avoid failed saves.`,
-        });
-      });
-    }
-  }, []);
-
-  const allProfiles = useMemo(
-    () => [...DEFAULT_TECH_STACK_PROFILES, ...customProfiles],
-    [customProfiles]
-  );
-
-  const activeProfile = useMemo(
-    () => allProfiles.find((p) => p.id === activeProfileId) || allProfiles[0],
-    [allProfiles, activeProfileId]
-  );
-
-  // Keep <html> .dark class in sync on hydration/imports
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', themeMode === 'dark');
-  }, [themeMode]);
-
-  // Atomic, flicker-free Light/Dark theme switch using GPU View Transitions when available
-  const handleToggleTheme = useCallback(() => {
-    const next: ThemeMode = themeMode === 'light' ? 'dark' : 'light';
-    const root = document.documentElement;
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const doc = document as Document & {
-      startViewTransition?: (updateCallback: () => void) => { finished: Promise<void> };
-    };
-
-    const applyAtomicSwap = () => {
-      root.classList.add('theme-switching');
-      root.classList.toggle('dark', next === 'dark');
-      flushSync(() => {
-        setThemeMode(next);
-      });
-      // Force synchronous style flush so every element is at its exact final color
-      void window.getComputedStyle(root).backgroundColor;
-    };
-
-    if (!prefersReduced && typeof doc.startViewTransition === 'function') {
-      try {
-        const vt = doc.startViewTransition(applyAtomicSwap);
-        void vt.finished.finally(() => {
-          root.classList.remove('theme-switching');
-        });
-        return;
-      } catch {
-        // Fall through to atomic single-frame swap if View Transition is unavailable
-      }
-    }
-
-    applyAtomicSwap();
-    window.requestAnimationFrame(() => {
-      root.classList.remove('theme-switching');
-    });
-  }, [themeMode]);
-
-  const maybeSendBrowserNotification = useCallback(
-    (correlated: CorrelatedFinding[], threshold: number, enabled: boolean) => {
-      if (!enabled || typeof window === 'undefined' || !('Notification' in window)) return;
-      if (Notification.permission !== 'granted') return;
-      const highRisk = correlated.filter((f) => f.cvssScore >= threshold || Boolean(f.kevEntry));
-      if (highRisk.length === 0) return;
-      const top = [...highRisk].sort((a, b) => b.cvssScore - a.cvssScore)[0];
-      try {
-        new Notification(
-          `VulnLens Alert: ${highRisk.length} finding(s) >= CVSS ${threshold.toFixed(1)}`,
-          {
-            body: `Top risk: ${top.cveId} (${top.cvssScore.toFixed(1)}) in ${top.packageName}. Open Overview & Alerts to export the summary report.`,
-          }
-        );
-      } catch {
-        // Ignore browser notification restrictions in embedded iframes
-      }
-    },
-    []
-  );
-
-  const handleToggleBrowserNotifications = useCallback(async () => {
-    if (browserNotificationsEnabled) {
-      setBrowserNotificationsEnabled(false);
-      setBannerMessage({ tone: 'info', text: 'Local browser desktop alerts turned off.' });
-      return;
-    }
-
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      setBannerMessage({
-        tone: 'warning',
-        text: 'This browser context does not support desktop notifications. Use Summary Report (.md) or Email Draft instead.',
-      });
-      return;
-    }
-
-    if (Notification.permission === 'granted') {
-      setBrowserNotificationsEnabled(true);
-      setBannerMessage({
-        tone: 'success',
-        text: `Local browser alerts enabled for CVSS >= ${alertCvssThreshold.toFixed(1)} findings.`,
-      });
-      return;
-    }
-
-    if (Notification.permission === 'denied') {
-      setBannerMessage({
-        tone: 'warning',
-        text: 'Browser notifications are blocked in site settings. Use Email Draft or Summary Report (.md).',
-      });
-      return;
-    }
-
-    try {
-      const perm = await Notification.requestPermission();
-      if (perm === 'granted') {
-        setBrowserNotificationsEnabled(true);
-        setBannerMessage({
-          tone: 'success',
-          text: `Local browser alerts enabled for CVSS >= ${alertCvssThreshold.toFixed(1)} findings.`,
-        });
-      } else {
-        setBannerMessage({
-          tone: 'info',
-          text: 'Browser notification permission was not granted. Summary Report & Email Draft remain ready.',
-        });
-      }
-    } catch {
-      setBannerMessage({
-        tone: 'warning',
-        text: 'Browser notifications are unavailable in this embedded preview frame. Use Summary Report (.md) or Email Draft.',
-      });
-    }
-  }, [alertCvssThreshold, browserNotificationsEnabled]);
-
-  const refreshRadarFeed = useCallback(
-    async (opts?: {
-      source?: IntelligenceSource;
-      mode?: NetworkMode;
-      profile?: TechStackProfile;
-      kev?: CisaKevCatalog | null;
-    }) => {
-      const targetMode = opts?.mode ?? networkMode;
-      const targetSource = opts?.source ?? intelligenceSource;
-      const targetProfile = opts?.profile ?? activeProfile;
-      const targetKev = opts?.kev !== undefined ? opts.kev : customKevCatalog;
-
-      const reqId = ++radarGenRef.current;
-      setIsRadarSyncing(true);
-      try {
-        const result = await syncGlobalThreatRadar({
-          source: targetSource,
-          networkMode: targetMode,
-          ecosystems: targetProfile?.ecosystems || ['Maven', 'npm', 'PyPI'],
-          repoPackages: packagesRef.current,
-          customKevCatalog: targetKev,
-        });
-        if (reqId !== radarGenRef.current) return;
-        setRadarItems(result.items);
-        setRadarLastSyncedAt(result.syncedAt);
-        setRadarStatuses(result.statuses);
-      } finally {
-        if (reqId === radarGenRef.current) {
-          setIsRadarSyncing(false);
-        }
-      }
-    },
-    [activeProfile, customKevCatalog, intelligenceSource, networkMode]
-  );
-
-  const handleRunLiveGlobalSearch = useCallback(
-    async (query: string, ecosystem?: 'ALL' | RadarVulnerability['ecosystem']) => {
-      const trimmed = query.trim();
-      const reqId = ++searchGenRef.current;
-      if (!trimmed) {
-        setLiveSearchResult(null);
-        setIsLiveSearching(false);
-        return;
-      }
-      setIsLiveSearching(true);
-      try {
-        const res = await searchGlobalThreatsLive({
-          query: trimmed,
-          ecosystem: ecosystem || 'ALL',
-          networkMode,
-          customKevCatalog,
-        });
-        if (reqId !== searchGenRef.current) return;
-        setLiveSearchResult(res);
-      } finally {
-        if (reqId === searchGenRef.current) {
-          setIsLiveSearching(false);
-        }
-      }
-    },
-    [customKevCatalog, networkMode]
-  );
-
-  const handleClearLiveSearch = useCallback(() => {
-    setLiveSearchResult(null);
-  }, []);
-
-  const runCorrelation = useCallback(
-    async (params: {
-      pkgs: ParsedPackage[];
-      vits: ServiceNowVitRecord[];
-      arts: ArtifactScanRecord[];
-      mode: NetworkMode;
-      kev: CisaKevCatalog | null;
-      silentBanner?: boolean;
-    }) => {
-      correlationAbortRef.current?.abort();
-      const controller = new AbortController();
-      correlationAbortRef.current = controller;
-      const reqId = ++correlationGenRef.current;
-
-      setIsScanning(true);
-      setScanStatusText(
-        params.mode === 'LIVE_OSV'
-          ? 'Loaded local scan — enriching live from OSV.dev...'
-          : 'Correlating locally against bundled OSV & CISA KEV snapshots...'
-      );
-      try {
-        // Phase 1 (Instant < 20ms): Render local bundled OSV + VIT + Xray + Dockerfile correlation immediately
-        // so the user never stares at an empty screen waiting for network requests.
-        const instantMap = new Map<string, ReturnType<typeof matchBundledAdvisories>>();
-        for (const pkg of params.pkgs) {
-          if (pkg.ecosystem === 'Docker') continue;
-          const key = packageKey(pkg.ecosystem, pkg.name, pkg.version);
-          if (!instantMap.has(key)) {
-            const matched = matchBundledAdvisories(pkg);
-            if (matched.length > 0) instantMap.set(key, matched);
-          }
-        }
-        const instantCorrelated = correlateWorkspaceFindings({
-          packages: params.pkgs,
-          advisoriesByPackageKey: instantMap,
-          vitRecords: params.vits,
-          artifactRecords: params.arts,
-          kevCatalog: params.kev,
-        });
-        setFindings(instantCorrelated);
-
-        // Phase 2: In Air-Gapped mode we are already done; in LIVE_OSV mode enrich with live OSV.dev results.
-        if (params.mode === 'AIR_GAPPED' || params.pkgs.length === 0) {
-          maybeSendBrowserNotification(
-            instantCorrelated,
-            alertCvssThreshold,
-            browserNotificationsEnabled
-          );
-          return;
-        }
-
-        const osvResult = await queryVulnerabilitiesForPackages(
-          params.pkgs,
-          params.mode,
-          (msg) => {
-            if (reqId === correlationGenRef.current) setScanStatusText(msg);
-          },
-          controller.signal
-        );
-        if (reqId !== correlationGenRef.current || controller.signal.aborted) return;
-
-        const baseCorrelated = correlateWorkspaceFindings({
-          packages: params.pkgs,
-          advisoriesByPackageKey: osvResult.advisoriesByPackageKey,
-          vitRecords: params.vits,
-          artifactRecords: params.arts,
-          kevCatalog: params.kev,
-        });
-        setFindings(baseCorrelated);
-        // Phase 3: hydrate real FIRST.org EPSS probabilities (provenance-tagged; no-op in Air-Gap).
-        let correlated = baseCorrelated;
-        try {
-          correlated = (
-            await hydrateFindingsWithLiveEpss(baseCorrelated, params.mode, controller.signal)
-          ).findings;
-        } catch {
-          correlated = baseCorrelated;
-        }
-        if (reqId !== correlationGenRef.current || controller.signal.aborted) return;
-        setFindings(correlated);
-        maybeSendBrowserNotification(correlated, alertCvssThreshold, browserNotificationsEnabled);
-
-        if (osvResult.errorMessage) {
-          setBannerMessage({ tone: 'warning', text: osvResult.errorMessage });
-        } else if (!params.silentBanner && params.mode === 'LIVE_OSV') {
-          setBannerMessage({
-            tone: 'success',
-            text: `Live OSV scan completed: ${correlated.length} findings (${osvResult.cacheHitsCount} cache hits, ${osvResult.liveQueriesCount} live API calls).`,
-          });
-        }
-      } catch (err) {
-        if (reqId !== correlationGenRef.current || controller.signal.aborted) return;
-        setBannerMessage({
-          tone: 'warning',
-          text:
-            err instanceof Error
-              ? `Scan notice: ${err.message}`
-              : 'Live scan encountered an error; showing local bundled results.',
-        });
-      } finally {
-        if (reqId === correlationGenRef.current) {
-          setIsScanning(false);
-          setScanStatusText('');
-        }
-      }
-    },
-    [alertCvssThreshold, browserNotificationsEnabled, maybeSendBrowserNotification]
-  );
+  // Focused sub-hooks: each owns its own state; this hook coordinates them.
+  const { themeMode, setThemeMode, handleToggleTheme } = useThemeMode();
+  const {
+    persistenceIssue,
+    setPersistenceIssue,
+    persistenceBlockedRef,
+    saveErrorActiveRef,
+    reportStorageError,
+    handleSaveSucceeded,
+  } = usePersistenceStatus(setBannerMessage);
+  const {
+    browserNotificationsEnabled,
+    setBrowserNotificationsEnabled,
+    handleToggleBrowserNotifications,
+  } = useBrowserNotifications(alertCvssThreshold, setBannerMessage);
+  const {
+    customProfiles,
+    setCustomProfiles,
+    activeProfileId,
+    setActiveProfileId,
+    allProfiles,
+    activeProfile,
+    handleCreateProfile,
+    handleDeleteProfile,
+  } = useTechStackProfiles();
+  const {
+    nextRefreshAt,
+    setNextRefreshAt,
+    radarItems,
+    radarStatuses,
+    radarLastSyncedAt,
+    isRadarSyncing,
+    liveSearchResult,
+    isLiveSearching,
+    applyRadarSyncResult,
+    refreshRadarFeed,
+    handleRunLiveGlobalSearch,
+    handleClearLiveSearch,
+  } = useThreatRadar({
+    hydrated,
+    networkMode,
+    intelligenceSource,
+    refreshIntervalMinutes,
+    activeProfile,
+    customKevCatalog,
+    packagesRef,
+  });
+  const { runCorrelation, correlationGenRef, correlationAbortRef } = useCorrelationRunner({
+    alertCvssThreshold,
+    browserNotificationsEnabled,
+    setFindings,
+    setIsScanning,
+    setScanStatusText,
+    setBannerMessage,
+  });
 
   /**
    * Replaces this tab's in-memory workspace with a snapshot another tab just saved.
@@ -632,9 +292,7 @@ export function useVulnLensWorkspace() {
         customKevCatalog: saved?.customKevCatalog || null,
       }).then((res) => {
         if (!isMounted) return;
-        setRadarItems(res.items);
-        setRadarLastSyncedAt(res.syncedAt);
-        setRadarStatuses(res.statuses);
+        applyRadarSyncResult(res);
       });
     });
 
@@ -647,24 +305,6 @@ export function useVulnLensWorkspace() {
     };
   }, []);
 
-  // Configurable Auto-Refresh Engine (fires only on the refresh interval; display countdown ticks in a leaf span)
-  useEffect(() => {
-    if (!hydrated || networkMode === 'AIR_GAPPED' || refreshIntervalMinutes === 0) {
-      setNextRefreshAt(null);
-      return;
-    }
-
-    const intervalMs = refreshIntervalMinutes * 60_000;
-    setNextRefreshAt(Date.now() + intervalMs);
-
-    const timer = window.setInterval(() => {
-      setNextRefreshAt(Date.now() + intervalMs);
-      void refreshRadarFeed();
-    }, intervalMs);
-
-    return () => window.clearInterval(timer);
-  }, [hydrated, networkMode, refreshIntervalMinutes, refreshRadarFeed]);
-
   // Debounced IndexedDB persistence with optimistic revision check & visible error handling
   useEffect(() => {
     if (!hydrated) return;
@@ -674,29 +314,28 @@ export function useVulnLensWorkspace() {
     }
     if (persistenceBlockedRef.current) return;
     const handle = window.setTimeout(() => {
-      const snapshot: WorkspaceSnapshot = {
-        version: WORKSPACE_SCHEMA_VERSION,
-        revision: workspaceRevisionRef.current,
-        exportedAt: new Date().toISOString(),
-        workspaceName: 'VulnLens Local Workspace',
-        networkMode,
-        userRole,
-        themeMode,
-        alertCvssThreshold,
-        browserNotificationsEnabled,
-        intelligenceSource,
-        refreshIntervalMinutes,
-        activeProfileId,
-        customProfiles,
-        policyConfig,
-        documents,
-        packages,
-        vitRecords,
-        artifactRecords,
-        findings,
-        triageNotes,
-        customKevCatalog,
-      };
+      const snapshot: WorkspaceSnapshot = buildWorkspaceSnapshot(
+        {
+          networkMode,
+          userRole,
+          themeMode,
+          alertCvssThreshold,
+          browserNotificationsEnabled,
+          intelligenceSource,
+          refreshIntervalMinutes,
+          activeProfileId,
+          customProfiles,
+          policyConfig,
+          documents,
+          packages,
+          vitRecords,
+          artifactRecords,
+          findings,
+          triageNotes,
+          customKevCatalog,
+        },
+        workspaceRevisionRef.current
+      );
       void saveWorkspaceToDb(snapshot, workspaceRevisionRef.current)
         .then((nextRev) => {
           workspaceRevisionRef.current = nextRev;
@@ -1020,28 +659,27 @@ export function useVulnLensWorkspace() {
   );
 
   const handleExportWorkspace = useCallback(() => {
-    exportWorkspaceSnapshot({
-      version: WORKSPACE_SCHEMA_VERSION,
-      exportedAt: new Date().toISOString(),
-      workspaceName: 'VulnLens Local Workspace',
-      networkMode,
-      userRole,
-      themeMode,
-      alertCvssThreshold,
-      browserNotificationsEnabled,
-      intelligenceSource,
-      refreshIntervalMinutes,
-      activeProfileId,
-      customProfiles,
-      policyConfig,
-      documents,
-      packages,
-      vitRecords,
-      artifactRecords,
-      findings,
-      triageNotes,
-      customKevCatalog,
-    });
+    exportWorkspaceSnapshot(
+      buildWorkspaceSnapshot({
+        networkMode,
+        userRole,
+        themeMode,
+        alertCvssThreshold,
+        browserNotificationsEnabled,
+        intelligenceSource,
+        refreshIntervalMinutes,
+        activeProfileId,
+        customProfiles,
+        policyConfig,
+        documents,
+        packages,
+        vitRecords,
+        artifactRecords,
+        findings,
+        triageNotes,
+        customKevCatalog,
+      })
+    );
   }, [
     activeProfileId,
     alertCvssThreshold,
@@ -1171,18 +809,6 @@ export function useVulnLensWorkspace() {
       }
     },
     [allProfiles, networkMode, refreshRadarFeed]
-  );
-
-  const handleCreateProfile = useCallback((profile: TechStackProfile) => {
-    setCustomProfiles((prev) => [...prev, profile]);
-  }, []);
-
-  const handleDeleteProfile = useCallback(
-    (id: string) => {
-      setCustomProfiles((prev) => prev.filter((p) => p.id !== id));
-      if (activeProfileId === id) setActiveProfileId('profile-all');
-    },
-    [activeProfileId]
   );
 
   return {
