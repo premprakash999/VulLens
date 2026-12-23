@@ -1,4 +1,5 @@
-import { AirGapBlockedError, guardedFetch } from '@/src/lib/network-guard';
+import { AirGapBlockedError } from '@/src/lib/network-guard';
+import { resilientFetch } from '@/src/lib/http-resilience';
 import type { CorrelatedFinding, NetworkMode } from '@/src/types/vulnlens';
 
 export interface EpssScoreRecord {
@@ -59,7 +60,7 @@ export async function fetchLiveEpssScores(
     if (signal?.aborted) break;
     const batch = missing.slice(i, i + EPSS_BATCH_SIZE);
     try {
-      const res = await guardedFetch(
+      const res = await resilientFetch(
         `https://api.first.org/data/v1/epss?cve=${encodeURIComponent(batch.join(','))}`,
         { method: 'GET', headers: { Accept: 'application/json' }, signal }
       );

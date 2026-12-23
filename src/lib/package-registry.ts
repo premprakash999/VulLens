@@ -1,4 +1,5 @@
-import { AirGapBlockedError, guardedFetch } from '@/src/lib/network-guard';
+import { mapWithConcurrency, resilientFetch } from '@/src/lib/http-resilience';
+import { AirGapBlockedError } from '@/src/lib/network-guard';
 import { sanitizeExternalUrl } from '@/src/lib/sanitize';
 import { compareVersions } from '@/src/lib/semver';
 import type { Ecosystem, NetworkMode, ParsedPackage } from '@/src/types/vulnlens';
@@ -562,7 +563,7 @@ export async function lookupLibraryLatestVersion(params: {
     const sys = DEPS_DEV_SYSTEM[cand.ecosystem];
     const url = `https://api.deps.dev/v3/systems/${sys}/packages/${encodeURIComponent(cand.name)}`;
     try {
-      const res = await guardedFetch(url, {
+      const res = await resilientFetch(url, {
         method: 'GET',
         headers: { Accept: 'application/json' },
       });
@@ -616,14 +617,14 @@ export async function lookupLibraryLatestVersion(params: {
   const sys = DEPS_DEV_SYSTEM[matchedEco];
 
   // Fetch version detail (license, links, registries) + OSV check on latest version + OSV package history in parallel
-  const detailPromise = guardedFetch(
+  const detailPromise = resilientFetch(
     `https://api.deps.dev/v3/systems/${sys}/packages/${encodeURIComponent(matchedName)}/versions/${encodeURIComponent(latestVersion)}`,
     { method: 'GET', headers: { Accept: 'application/json' } }
   )
     .then((r) => (r.ok ? (r.json() as Promise<DepsDevVersionDetailResponse>) : null))
     .catch(() => null);
 
-  const osvLatestPromise = guardedFetch('https://api.osv.dev/v1/query', {
+  const osvLatestPromise = resilientFetch('https://api.osv.dev/v1/query', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -634,7 +635,7 @@ export async function lookupLibraryLatestVersion(params: {
     .then((r) => (r.ok ? (r.json() as Promise<{ vulns?: Array<{ id: string; aliases?: string[] }> }>) : null))
     .catch(() => null);
 
-  const osvAllPromise = guardedFetch('https://api.osv.dev/v1/query', {
+  const osvAllPromise = resilientFetch('https://api.osv.dev/v1/query', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -752,58 +753,53 @@ export async function checkRepoLatestVersions(params: {
   }
 
   const rows: RepoPackageUpgradeRow[] = [];
-  const chunkSize = 5;
-  for (let i = 0; i < supported.length; i += chunkSize) {
-    const chunk = supported.slice(i, i + chunkSize);
-    const settled = await Promise.allSettled(
-      chunk.map(async (p) => {
-        const eco = p.ecosystem as RegistryEcosystem;
-        const sys = DEPS_DEV_SYSTEM[eco];
-        const url = `https://api.deps.dev/v3/systems/${sys}/packages/${encodeURIComponent(p.name)}`;
-        const res = await guardedFetch(url, {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-        });
-        if (!res.ok) {
-          return {
-            packageName: p.name,
-            ecosystem: eco,
-            currentVersion: p.version,
-            latestVersion: null,
-            upgradeType: 'UNKNOWN' as const,
-            sourceFile: p.sourceFile,
-            hasActiveFinding: params.vulnerablePackageNames.has(p.name.toLowerCase()),
-            snippet: 'Not indexed in deps.dev',
-          };
-        }
-        const json = (await res.json()) as DepsDevPackageResponse;
-        const versions = (json.versions || []).filter((v) => Boolean(v.versionKey?.version));
-        const def =
-          versions.find((v) => v.isDefault) ||
-          versions
-            .filter((v) => !isPrereleaseVersion(v.versionKey!.version!))
-            .sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''))[0] ||
-          versions[versions.length - 1];
+  // Rolling pool of 5 concurrent deps.dev lookups (same ceiling as the old fixed chunks).
+  const settled = await mapWithConcurrency(supported, 5, async (p) => {
+    const eco = p.ecosystem as RegistryEcosystem;
+    const sys = DEPS_DEV_SYSTEM[eco];
+    const url = `https://api.deps.dev/v3/systems/${sys}/packages/${encodeURIComponent(p.name)}`;
+    const res = await resilientFetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      return {
+        packageName: p.name,
+        ecosystem: eco,
+        currentVersion: p.version,
+        latestVersion: null,
+        upgradeType: 'UNKNOWN' as const,
+        sourceFile: p.sourceFile,
+        hasActiveFinding: params.vulnerablePackageNames.has(p.name.toLowerCase()),
+        snippet: 'Not indexed in deps.dev',
+      };
+    }
+    const json = (await res.json()) as DepsDevPackageResponse;
+    const versions = (json.versions || []).filter((v) => Boolean(v.versionKey?.version));
+    const def =
+      versions.find((v) => v.isDefault) ||
+      versions
+        .filter((v) => !isPrereleaseVersion(v.versionKey!.version!))
+        .sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''))[0] ||
+      versions[versions.length - 1];
 
-        const latest = def?.versionKey?.version || null;
-        return {
-          packageName: p.name,
-          ecosystem: eco,
-          currentVersion: p.version,
-          latestVersion: latest,
-          latestPublishedAt: def?.publishedAt,
-          upgradeType: classifyUpgrade(p.version, latest),
-          sourceFile: p.sourceFile,
-          hasActiveFinding: params.vulnerablePackageNames.has(p.name.toLowerCase()),
-          snippet: latest ? buildCompactSnippet(eco, p.name, latest) : '—',
-        };
-      })
-    );
+    const latest = def?.versionKey?.version || null;
+    return {
+      packageName: p.name,
+      ecosystem: eco,
+      currentVersion: p.version,
+      latestVersion: latest,
+      latestPublishedAt: def?.publishedAt,
+      upgradeType: classifyUpgrade(p.version, latest),
+      sourceFile: p.sourceFile,
+      hasActiveFinding: params.vulnerablePackageNames.has(p.name.toLowerCase()),
+      snippet: latest ? buildCompactSnippet(eco, p.name, latest) : '—',
+    };
+  });
 
-    for (const item of settled) {
-      if (item.status === 'fulfilled') {
-        rows.push(item.value);
-      }
+  for (const item of settled) {
+    if (item.status === 'fulfilled') {
+      rows.push(item.value);
     }
   }
 

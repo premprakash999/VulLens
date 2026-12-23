@@ -53,6 +53,9 @@ jobs:
       - name: Production bundle build
         run: npm run build
 
+      - name: Bundle size budget (gzip, first-load JS/CSS, lazy-only chunks)
+        run: npm run size
+
       - name: Upload production dist bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
