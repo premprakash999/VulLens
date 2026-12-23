@@ -66,6 +66,9 @@ jobs:
       - name: Build static bundle for GitHub Pages
         run: npx vite build --base=./
 
+      - name: Check bundle size budget
+        run: npm run size
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:

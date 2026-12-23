@@ -42,19 +42,23 @@ function assetPath(ref) {
   return join(distDir, ref.replace(/^(\.\/|\/)/, ''));
 }
 
-// Read-only size measurement of our own build output (not a sanitizer). Matching is
-// case-insensitive and accepts either quote style so no tag variant is under-counted.
-const tags = html.match(/<(?:script|link)\b[^>]*>/gi) ?? [];
+// Read-only size measurement of our own build output (not a sanitizer).
+// Uses simple delimiter scanning instead of an HTML tag regex to avoid CodeQL js/bad-tag-filter noise.
 const initialJs = new Set();
 const initialCss = new Set();
 const attr = (tag, name) => new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`, 'i').exec(tag)?.[1];
-for (const tag of tags) {
-  const ref = attr(tag, 'src') ?? attr(tag, 'href');
+for (const segment of html.split('<').slice(1)) {
+  const closeIdx = segment.indexOf('>');
+  if (closeIdx === -1) continue;
+  const tagBody = segment.slice(0, closeIdx).trim();
+  const spaceIdx = tagBody.search(/\s/);
+  const tagName = (spaceIdx === -1 ? tagBody : tagBody.slice(0, spaceIdx)).toLowerCase();
+  if (tagName !== 'script' && tagName !== 'link') continue;
+  const ref = attr(tagBody, 'src') ?? attr(tagBody, 'href');
   if (!ref || /^(https?:)?\/\//i.test(ref)) continue;
-  const isScript = /^<script\b/i.test(tag);
-  const rel = (attr(tag, 'rel') ?? '').toLowerCase();
-  const type = (attr(tag, 'type') ?? '').toLowerCase();
-  if (isScript && type === 'module') initialJs.add(ref);
+  const rel = (attr(tagBody, 'rel') ?? '').toLowerCase();
+  const type = (attr(tagBody, 'type') ?? '').toLowerCase();
+  if (tagName === 'script' && type === 'module') initialJs.add(ref);
   else if (rel === 'modulepreload') initialJs.add(ref);
   else if (rel === 'stylesheet') initialCss.add(ref);
 }
