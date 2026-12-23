@@ -120,7 +120,10 @@ runs:
           ARGS+=(--out-workspace "${INPUT_WORKSPACE_FILE}")
         fi
 
-        node --import "${ACTION_PATH}/scripts/ts-alias-loader.mjs" "${ACTION_PATH}/scripts/vulnlens-cli.mjs" "${ARGS[@]}"
+        # --import takes a module specifier, so pass the loader as a file:// URL: a plain absolute
+        # path breaks on Windows runners (D:\a\_actions\...).
+        LOADER_URL="$(node -e 'process.stdout.write(require("node:url").pathToFileURL(process.argv[1]).href)' "${ACTION_PATH}/scripts/ts-alias-loader.mjs")"
+        node --import "${LOADER_URL}" "${ACTION_PATH}/scripts/vulnlens-cli.mjs" "${ARGS[@]}"
         EXIT_CODE=$?
 
         if [ "${INPUT_WRITE_STEP_SUMMARY}" = "true" ] && [ -f "${SUMMARY_TARGET}" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

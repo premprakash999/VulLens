@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 const REPO_ROOT = process.cwd();
 
@@ -69,7 +70,8 @@ test('vulnlens-cli emits valid SARIF 2.1.0 and Markdown summary when invoked fro
     process.execPath,
     [
       '--import',
-      path.join(REPO_ROOT, 'scripts', 'ts-alias-loader.mjs'),
+      // --import takes a module specifier: an absolute Windows path (C:\...) must be a file:// URL.
+      pathToFileURL(path.join(REPO_ROOT, 'scripts', 'ts-alias-loader.mjs')).href,
       path.join(REPO_ROOT, 'scripts', 'vulnlens-cli.mjs'),
       '--root',
       '.',
