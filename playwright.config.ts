@@ -2,6 +2,11 @@ import { defineConfig, devices } from '@playwright/test';
 
 const isCI = Boolean(process.env.CI);
 const recordDemoVideo = process.env.PW_VIDEO === 'on';
+// E2E tests run against the production build (`vite preview`) on their own port, so a local
+// `npm run dev` on port 3000 is never picked up by `reuseExistingServer` by mistake: the dev server
+// serves unbundled modules, which made bundle-level tests (e.g. the lazy PDF chunk) fail locally.
+const E2E_PORT = 4173;
+const E2E_URL = `http://127.0.0.1:${E2E_PORT}`;
 
 export default defineConfig({
   testDir: './e2e',
@@ -19,7 +24,7 @@ export default defineConfig({
   ],
   outputDir: 'test-results',
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL: E2E_URL,
     viewport: { width: 1280, height: 720 },
     trace: isCI ? 'retain-on-failure' : 'on-first-retry',
     screenshot: 'only-on-failure',
@@ -36,8 +41,8 @@ export default defineConfig({
   webServer: process.env.LIVE_SITE_URL
     ? undefined
     : {
-        command: 'npm run preview -- --host 127.0.0.1 --port 3000 --strictPort',
-        url: 'http://127.0.0.1:3000',
+        command: `npm run preview -- --host 127.0.0.1 --port ${E2E_PORT} --strictPort`,
+        url: E2E_URL,
         reuseExistingServer: !isCI,
         timeout: 60_000,
       },
