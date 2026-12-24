@@ -262,6 +262,11 @@ export interface CorrelatedFinding {
   cvssScore: number;
   cvssVector?: string;
   cvssSource?: 'CVSS_VECTOR' | 'OSV_SCORE' | 'ESTIMATED';
+  /**
+   * The advisory's CVSS v4.0 vector, when it publishes one. Kept even when another version's
+   * vector supplies cvssScore, because OWASP AIVSS is defined on CVSS v4.0 scores.
+   */
+  cvssV4Vector?: string;
   epssScore?: number;
   epssPercentile?: number;
   epssSource?: 'FIRST_LIVE' | 'ESTIMATED';
