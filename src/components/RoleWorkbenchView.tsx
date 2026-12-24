@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import { AlertSummaryBar } from '@/src/components/workbench/AlertSummaryBar';
+import { FixPlanPanel } from '@/src/components/workbench/FixPlanPanel';
 import {
   ManagerMetricsPanel,
   type ManagerPivotFilter,
@@ -178,6 +179,7 @@ export function RoleWorkbenchView({
   }, [exportMenuOpen]);
 
   const [repoSearch, setRepoSearch] = useState('');
+  const [repoView, setRepoView] = useState<'findings' | 'fixplan'>('findings');
   const [severityFilter, setSeverityFilter] = useState('ALL');
   const [lifecycleFilter, setLifecycleFilter] = useState('ALL');
   const [kevOnly, setKevOnly] = useState(false);
@@ -1045,6 +1047,7 @@ export function RoleWorkbenchView({
         onUpdatePolicyConfig={onUpdatePolicyConfig}
         scanHistory={scanHistory}
         packageCount={packages.length}
+        packages={packages}
       />
 
       {userRole === 'manager' && (
@@ -1100,6 +1103,40 @@ export function RoleWorkbenchView({
         </div>
       )}
 
+      <div
+        role="group"
+        aria-label="Repo queue view"
+        className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs"
+      >
+        {(
+          [
+            ['findings', `Findings (${findings.length})`],
+            ['fixplan', 'Fix plan'],
+          ] as const
+        ).map(([view, label]) => (
+          <button
+            key={view}
+            type="button"
+            aria-pressed={repoView === view}
+            onClick={() => setRepoView(view)}
+            className={cn(
+              'rounded px-3 py-1 font-medium cursor-pointer transition-colors',
+              repoView === view ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {repoView === 'fixplan' ? (
+        <FixPlanPanel
+          findings={findings}
+          packages={packages}
+          triageNotes={triageNotes}
+          onSelectDetail={onSelectDetail}
+        />
+      ) : (
       <RepoFindingsTable
         userRole={userRole}
         findings={findings}
@@ -1145,6 +1182,7 @@ export function RoleWorkbenchView({
         onGoToUpload={onGoToUpload}
         onBulkSaveTriageNotes={onBulkSaveTriageNotes}
       />
+      )}
     </div>
   );
 }

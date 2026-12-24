@@ -29,7 +29,7 @@ import {
   buildUpgradePlan,
 } from '@/src/lib/upgrade-planner';
 import { cn } from '@/src/lib/utils';
-import type { CorrelatedFinding, PolicyConfig, TriageNote, UserRole } from '@/src/types/vulnlens';
+import type { CorrelatedFinding, ParsedPackage, PolicyConfig, TriageNote, UserRole } from '@/src/types/vulnlens';
 
 interface Props {
   readonly role: UserRole;
@@ -39,6 +39,8 @@ interface Props {
   readonly onUpdatePolicyConfig: (policy: PolicyConfig) => void;
   readonly scanHistory?: readonly ScanHistoryEntry[];
   readonly packageCount?: number;
+  /** Parsed inventory, so the planner can tell folders, package managers and indirect dependencies apart. */
+  readonly packages?: readonly ParsedPackage[];
 }
 
 const MAX_POLICY_FILE_BYTES = 64 * 1024;
@@ -76,12 +78,16 @@ export function PersonaInsightsPanel({
   onUpdatePolicyConfig,
   scanHistory = [],
   packageCount = 0,
+  packages,
 }: Props) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [policyError, setPolicyError] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const plan = useMemo(() => buildUpgradePlan(findings), [findings]);
+  const plan = useMemo(
+    () => buildUpgradePlan(findings, { packages, triageNotes }),
+    [findings, packages, triageNotes]
+  );
   const policy = useMemo(
     () => evaluatePolicy(findings, triageNotes, policyConfig),
     [findings, triageNotes, policyConfig]

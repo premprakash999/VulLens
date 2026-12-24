@@ -9,6 +9,7 @@
  *                  [--threshold 8.0] [--policy policy.json] [--offline]
  *                  [--format md|json|sarif|vex|upgrade] [--out FILE]
  *                  [--out-workspace FILE] [--out-summary FILE] [--no-fail]
+ *                  [--with-tests] [--shell bash|powershell]   (for --format upgrade)
  *
  * Private repos: export GITHUB_PAT (never pass tokens as flags). Tokens are only sent to api.github.com.
  * Exit codes: 0 pass/warn, 1 policy FAIL, 2 usage or parse error.
@@ -35,6 +36,7 @@ import { buildUpgradeCommands, buildUpgradePlan } from '@/src/lib/upgrade-planne
 const argv = process.argv.slice(2);
 const VALUE_FLAGS = new Set([
   '--root', '--repo', '--branch', '--threshold', '--policy', '--triage', '--format', '--out', '--out-sarif', '--out-workspace', '--out-summary',
+  '--shell',
 ]);
 const opt = (name, fallback = '') => {
   const i = argv.indexOf(name);
@@ -193,7 +195,14 @@ async function main() {
   if (format === 'json') output = JSON.stringify({ policy: result, findings, triageNotes }, null, 2);
   else if (format === 'sarif') output = JSON.stringify(buildSarifReportPayload(findings, triageNotes), null, 2);
   else if (format === 'vex') output = JSON.stringify(buildCycloneDxSbomVexPayload(packages, findings, triageNotes), null, 2);
-  else if (format === 'upgrade') output = buildUpgradeCommands(buildUpgradePlan(findings));
+  else if (format === 'upgrade') {
+    // --with-tests: upgrade, run the tests, and roll back each upgrade whose install or tests fail.
+    const shell = opt('--shell', 'bash') === 'powershell' ? 'powershell' : 'bash';
+    output = buildUpgradeCommands(buildUpgradePlan(findings, { packages, triageNotes }), {
+      shell,
+      withTests: argv.includes('--with-tests'),
+    });
+  }
   else output = renderSummary(result, findings, documents.length, packages.length);
 
   const out = opt('--out');

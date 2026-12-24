@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from '@/src/components/ui/select';
 import { CopyButton, ManifestUpgradeDiff, SideBySideCodeDiff } from '@/src/components/CodeDiffView';
+import { FixSuggestion } from '@/src/components/workbench/FixSuggestion';
 import {
   buildIssueMarkdownForFinding,
   exportSingleFindingJson,
@@ -35,8 +36,10 @@ import {
 import { mapOwaspToAsvs, SECURE_CODING_RULES } from '@/src/rules';
 import { sanitizeExternalUrl } from '@/src/lib/sanitize';
 import { TRIAGE_STATUS_OPTIONS, VEX_JUSTIFICATION_OPTIONS } from '@/src/lib/triage';
+import { buildUpgradePlan, findStepForFinding } from '@/src/lib/upgrade-planner';
 import type {
   CorrelatedFinding,
+  ParsedPackage,
   RadarVulnerability,
   TriageNote,
   TriageStatus,
@@ -51,6 +54,9 @@ interface FindingDetailDrawerProps {
   onSaveTriageNote: (note: TriageNote) => void;
   onOpenComparatorRule: (ruleId: string) => void;
   onCheckLatestVersion?: (packageName: string, ecosystem: string) => void;
+  /** All findings and the parsed inventory, used to work out the fix (and what else it fixes). */
+  allFindings?: readonly CorrelatedFinding[];
+  packages?: readonly ParsedPackage[];
 }
 
 const LIFECYCLE_META: Record<
@@ -95,6 +101,8 @@ export function FindingDetailDrawer({
   onSaveTriageNote,
   onOpenComparatorRule,
   onCheckLatestVersion,
+  allFindings,
+  packages,
 }: FindingDetailDrawerProps) {
   const [status, setStatus] = useState<TriageStatus>('OPEN');
   const [owner, setOwner] = useState('');
@@ -115,6 +123,20 @@ export function FindingDetailDrawer({
     setWaiverExpiresAt(triageNote?.waiverExpiresAt || '');
     setSavedToast(false);
   }, [finding, triageNote]);
+
+  // The fix for this finding: planned over the findings for the same package only, so it also
+  // reports how many other findings the same upgrade closes. Dismissed findings still get a fix here.
+  const fixStep = useMemo(() => {
+    if (!finding || !isCorrelatedFinding(finding)) return undefined;
+    const samePackage = (allFindings ?? [finding]).filter(
+      (f) => f.ecosystem === finding.ecosystem && f.packageName === finding.packageName
+    );
+    const steps = buildUpgradePlan(samePackage.length > 0 ? samePackage : [finding], {
+      packages,
+      includeWaived: true,
+    });
+    return findStepForFinding(steps, finding.id);
+  }, [finding, allFindings, packages]);
 
   if (!finding) return null;
 
@@ -525,6 +547,8 @@ export function FindingDetailDrawer({
               </div>
             </div>
           </section>
+
+          {repoFinding && <FixSuggestion step={fixStep} hasFixedVersion={!!repoFinding.fixedVersion} />}
 
           {repoFinding?.manifestDiff && (
             <section className="space-y-2.5">
