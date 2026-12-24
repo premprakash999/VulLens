@@ -42,6 +42,7 @@ import type {
   TriageStatus,
   VexJustification,
 } from '@/src/types/vulnlens';
+import { cvssSourceLabel } from '@/src/lib/cvss';
 import { cn } from '@/src/lib/utils';
 
 interface FindingDetailDrawerProps {
@@ -289,13 +290,29 @@ export function FindingDetailDrawer({
 
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-lg border border-border bg-muted/30 p-3.5">
-              <div className="text-[11px] text-muted-foreground">CVSS Base Score</div>
+              <div className="text-[11px] text-muted-foreground">CVSS Base Score
+                <span
+                  className="ml-1.5 rounded bg-muted px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide"
+                  data-testid="cvss-source"
+                >
+                  {isCorrelatedFinding(finding) ? cvssSourceLabel(finding) : 'Score from advisory'}
+                </span>
+              </div>
               <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
                 {finding.cvssScore.toFixed(1)}{' '}
                 <span className={cn('text-xs font-semibold', SEVERITY_TEXT[finding.severity])}>
                   {finding.severity}
                 </span>
               </div>
+              {isCorrelatedFinding(finding) && finding.cvssSource === 'CVSS_VECTOR' && finding.cvssVector && (
+                <div
+                  className="mt-1 truncate font-mono text-[10px] text-muted-foreground"
+                  title={finding.cvssVector}
+                  data-testid="cvss-vector"
+                >
+                  {finding.cvssVector}
+                </div>
+              )}
             </div>
 
             <div className="rounded-lg border border-border bg-muted/30 p-3.5">

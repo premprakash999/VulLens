@@ -12,9 +12,11 @@ import {
   buildMailtoSummaryUrl,
   buildSarifReportPayload,
   buildThresholdSummaryText,
+  cycloneDxRating,
   escapeMarkdownCell,
   sanitizeCsvCell,
 } from '../src/lib/exporters.ts';
+import { cvssSourceLabel } from '../src/lib/cvss.ts';
 import {
   AirGapBlockedError,
   clearNetworkAuditLog,
@@ -316,6 +318,36 @@ test('exporters: buildCycloneDxSbomVexPayload builds CycloneDX 1.5 with normaliz
   assert.deepEqual(cdx.vulnerabilities[0].cwes, [502, 917]);
   assert.equal(cdx.vulnerabilities[0].analysis.state, 'resolved');
   assert.equal(cdx.vulnerabilities[1].analysis.state, 'false_positive');
+});
+
+test('exporters: VEX ratings name the CVSS version the score really came from', () => {
+  const v4 = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N';
+  const v31 = 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H';
+  const base = { severity: 'CRITICAL', cvssScore: 9.3 };
+  assert.deepEqual(cycloneDxRating({ ...base, cvssSource: 'CVSS_VECTOR', cvssVector: v4 }), {
+    score: 9.3,
+    severity: 'critical',
+    method: 'CVSSv4',
+    vector: v4,
+  });
+  assert.equal(cycloneDxRating({ ...base, cvssSource: 'CVSS_VECTOR', cvssVector: v31 }).method, 'CVSSv31');
+  assert.equal(
+    cycloneDxRating({ ...base, cvssSource: 'CVSS_VECTOR', cvssVector: 'CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H' }).method,
+    'CVSSv3'
+  );
+  // A bare advisory score or an estimate is not a computed CVSS score.
+  assert.deepEqual(cycloneDxRating({ ...base, cvssSource: 'OSV_SCORE' }), { score: 9.3, severity: 'critical', method: 'other' });
+  assert.equal(cycloneDxRating({ ...base, cvssSource: 'ESTIMATED' }).method, 'other');
+  assert.equal(cycloneDxRating({ ...base, cvssSource: 'ESTIMATED', cvssVector: v4 }).method, 'other');
+});
+
+test('cvss: source label says whether a score was computed, given, or estimated', () => {
+  assert.equal(cvssSourceLabel({ cvssSource: 'CVSS_VECTOR', cvssVector: 'CVSS:4.0/AV:N' }), 'CVSS v4.0');
+  assert.equal(cvssSourceLabel({ cvssSource: 'CVSS_VECTOR', cvssVector: 'CVSS:3.1/AV:N' }), 'CVSS v3.1');
+  assert.equal(cvssSourceLabel({ cvssSource: 'CVSS_VECTOR', cvssVector: 'AV:N' }), 'From vector');
+  assert.equal(cvssSourceLabel({ cvssSource: 'OSV_SCORE' }), 'Score from advisory');
+  assert.equal(cvssSourceLabel({ cvssSource: 'ESTIMATED' }), 'Estimated');
+  assert.equal(cvssSourceLabel({}), 'Estimated');
 });
 
 // ---------------------------------------------------------------------------

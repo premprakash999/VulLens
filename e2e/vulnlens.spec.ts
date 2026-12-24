@@ -57,6 +57,11 @@ test.describe('VulnLens End-to-End Workflows', () => {
     await page.getByText(/CVE-2021-44228/i).first().click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByText(/Recommended Upgrade|Patched/i).first()).toBeVisible();
+
+    // The CVSS card says where its score came from.
+    await expect(page.getByRole('dialog').getByTestId('cvss-source')).toHaveText(
+      /^(CVSS v\d\.\d|From vector|Score from advisory|Estimated)$/
+    );
   });
 
   test('enforces Strict Air-Gap Mode kill-switch and logs blocked outbound egress in Privacy Audit', async ({ page }) => {

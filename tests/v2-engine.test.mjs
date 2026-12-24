@@ -27,6 +27,54 @@ describe('CVSS calculator', () => {
     assert.equal(calculateCvssBaseScore('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H')?.score, 10);
     assert.equal(calculateCvssBaseScore('garbage'), null);
   });
+
+  // Expected scores match the FIRST CVSS v4.0 reference calculator.
+  it('scores CVSS v4.0 vectors exactly like the FIRST reference calculator', () => {
+    const cases = [
+      ['CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H', 10.0],
+      ['CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N', 9.3],
+      ['CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N', 8.7],
+      ['CVSS:4.0/AV:L/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N', 8.5],
+      ['CVSS:4.0/AV:A/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:H/SI:N/SA:H', 6.4],
+      ['CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:P/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N', 2.3],
+      ['CVSS:4.0/AV:P/AC:H/AT:P/PR:H/UI:A/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N', 1.0],
+      ['CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N', 0.0],
+      // Threat metric (exploit maturity).
+      ['CVSS:4.0/AV:P/AC:H/AT:P/PR:H/UI:A/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:A', 7.3],
+      ['CVSS:4.0/AV:P/AC:H/AT:P/PR:H/UI:A/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:P', 5.9],
+      ['CVSS:4.0/AV:P/AC:H/AT:P/PR:H/UI:A/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H/E:U', 4.1],
+      // Environmental metrics, including MSI:S (safety) and security requirements.
+      [
+        'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N/MAV:N/MAC:L/MAT:N/MPR:N/MUI:N/MVC:H/MVI:H/MVA:H/MSC:H/MSI:S/MSA:S',
+        10.0,
+      ],
+      [
+        'CVSS:4.0/AV:A/AC:H/AT:N/PR:N/UI:A/VC:N/VI:N/VA:H/SC:N/SI:L/SA:N/S:N/AU:N/R:I/V:D/RE:L/U:Amber/MAV:A/MAC:L/MAT:P/MPR:N/MUI:P/MVC:H/MVI:L/MVA:H/MSC:H/MSI:H/MSA:L/CR:L/IR:L/AR:H/E:P',
+        5.6,
+      ],
+      [
+        'CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:L/SA:L/S:P/AU:Y/R:I/V:D/RE:H/U:Amber/MAV:L/MAC:H/MAT:P/MPR:N/MUI:A/MVC:H/MVI:H/MVA:N/MSC:N/MSI:S/MSA:N/CR:L/IR:L/AR:M/E:U',
+        5.8,
+      ],
+    ];
+    for (const [vector, expected] of cases) {
+      const result = calculateCvssBaseScore(vector);
+      assert.equal(result?.version, '4.0', vector);
+      assert.equal(result?.score, expected, vector);
+    }
+    assert.equal(calculateCvssBaseScore('CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N')?.severity, 'CRITICAL');
+    assert.equal(calculateCvssBaseScore('CVSS:4.0/AV:A/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:H/SI:N/SA:H')?.severity, 'MEDIUM');
+  });
+
+  it('rejects malformed CVSS v4.0 vectors instead of guessing a score', () => {
+    const full = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N';
+    assert.equal(calculateCvssBaseScore('CVSS:4.0/AV:N/AC:L/PR:N/UI:N/VC:H/VI:H/VA:H'), null, 'missing base metrics');
+    assert.equal(calculateCvssBaseScore(`${full}/AV:L`), null, 'repeated metric');
+    assert.equal(calculateCvssBaseScore(`${full}/E:Q`), null, 'invalid value');
+    assert.equal(calculateCvssBaseScore(`${full}/ZZ:N`), null, 'unknown metric');
+    assert.equal(calculateCvssBaseScore(`${full}/E`), null, 'metric without value');
+    assert.equal(calculateCvssBaseScore(`  ${full}  `)?.score, 9.3, 'surrounding spaces are ignored');
+  });
 });
 
 describe('new parsers', () => {

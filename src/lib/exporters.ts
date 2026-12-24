@@ -558,6 +558,32 @@ export function exportFindingsToSarif(
 }
 
 /**
+ * CycloneDX rating for a finding. The method names the CVSS version the score really came from;
+ * a bare score or an estimate is "other", so consumers never mistake it for a computed CVSS score.
+ */
+export function cycloneDxRating(f: Pick<CorrelatedFinding, 'cvssScore' | 'cvssVector' | 'cvssSource' | 'severity'>): {
+  score: number;
+  severity: string;
+  method: 'CVSSv4' | 'CVSSv31' | 'CVSSv3' | 'other';
+  vector?: string;
+} {
+  const vector = f.cvssSource === 'CVSS_VECTOR' ? f.cvssVector?.trim() : undefined;
+  const method = vector?.startsWith('CVSS:4.0/')
+    ? 'CVSSv4'
+    : vector?.startsWith('CVSS:3.1/')
+      ? 'CVSSv31'
+      : vector?.startsWith('CVSS:3.0/')
+        ? 'CVSSv3'
+        : 'other';
+  return {
+    score: Number(f.cvssScore.toFixed(1)),
+    severity: f.severity.toLowerCase(),
+    method,
+    ...(method !== 'other' && vector ? { vector } : {}),
+  };
+}
+
+/**
  * Builds a standards-compliant CycloneDX 1.5 SBOM + VEX document payload
  * compatible with JFrog Xray, OWASP Dependency-Track, and enterprise compliance pipelines.
  */
@@ -634,13 +660,7 @@ export function buildCycloneDxSbomVexPayload(
     return {
       id: f.cveId || f.advisoryId,
       source: { name: f.advisorySource },
-      ratings: [
-        {
-          score: Number(f.cvssScore.toFixed(1)),
-          severity: f.severity.toLowerCase(),
-          method: 'CVSSv31',
-        },
-      ],
+      ratings: [cycloneDxRating(f)],
       cwes: f.cweIds
         .map((c) => Number.parseInt(c.replace(/[^0-9]/g, ''), 10))
         .filter((n) => Number.isFinite(n)),

@@ -372,8 +372,13 @@ describe('Correlation Engine — Deduplication, Build Drift & IaC/NuGet Diffs', 
     assert.equal(nugetMatches[0].manifestDiff?.filename, 'App.csproj');
     assert.ok(nugetMatches[0].manifestDiff?.after.includes('13.0.3'));
 
+    // Scores derived from a tracker or scanner rating are marked as estimates.
+    assert.equal(nugetMatches[0].cvssSource, 'ESTIMATED');
+
     const tfMatch = findings.find((f) => f.cveId === 'CVE-2024-99900');
     assert.ok(tfMatch, 'Expected Terraform finding');
+    assert.equal(tfMatch.cvssSource, 'ESTIMATED');
+    for (const f of findings) assert.ok(f.cvssSource, `${f.cveId} has no CVSS source`);
     assert.equal(tfMatch.manifestDiff?.filename, 'versions.tf');
     assert.ok(tfMatch.manifestDiff?.after.includes('>= 5.31.0'));
 
