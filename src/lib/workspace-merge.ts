@@ -1,5 +1,7 @@
+import { parseAgenticProfileSetting } from '@/src/lib/agentic-detection';
 import { DEFAULT_POLICY, parsePolicyConfig } from '@/src/lib/policy-engine';
 import type {
+  AgenticProfileSetting,
   IntelligenceSource,
   NetworkMode,
   PolicyConfig,
@@ -22,6 +24,7 @@ export interface WorkspaceSettings {
   activeProfileId: string;
   customProfiles: TechStackProfile[];
   policyConfig: PolicyConfig;
+  agenticProfile: AgenticProfileSetting | null;
 }
 
 export const WORKSPACE_SETTING_KEYS: readonly (keyof WorkspaceSettings)[] = [
@@ -35,11 +38,13 @@ export const WORKSPACE_SETTING_KEYS: readonly (keyof WorkspaceSettings)[] = [
   'activeProfileId',
   'customProfiles',
   'policyConfig',
+  'agenticProfile',
 ];
 
 /**
  * Reads the settings out of a snapshot saved by another tab. Optional fields that the snapshot
- * leaves out keep this tab's current value, as before; profiles and policy fall back to defaults.
+ * leaves out keep this tab's current value, as before; profiles, policy and the agentic profile
+ * fall back to defaults.
  */
 export function resolveSnapshotSettings(
   snapshot: WorkspaceSnapshot,
@@ -57,6 +62,7 @@ export function resolveSnapshotSettings(
     activeProfileId: snapshot.activeProfileId || 'profile-all',
     customProfiles: snapshot.customProfiles || [],
     policyConfig: snapshot.policyConfig ? parsePolicyConfig(snapshot.policyConfig) : DEFAULT_POLICY,
+    agenticProfile: parseAgenticProfileSetting(snapshot.agenticProfile),
   };
 }
 

@@ -1,3 +1,4 @@
+import { parseAgenticProfileSetting } from '@/src/lib/agentic-detection';
 import { parsePolicyConfig } from '@/src/lib/policy-engine';
 import type {
   CorrelatedFinding,
@@ -223,6 +224,9 @@ export function sanitizeImportedWorkspace(content: string): Partial<WorkspaceSna
       parsed.policyConfig && typeof parsed.policyConfig === 'object'
         ? parsePolicyConfig(parsed.policyConfig)
         : undefined,
+    // Left out of the file: keep this tab's profile. Present but invalid: cleared (null).
+    agenticProfile:
+      parsed.agenticProfile === undefined ? undefined : parseAgenticProfileSetting(parsed.agenticProfile),
     documents: sanitizeIngestedDocuments(parsed.documents as unknown[]),
     packages: Array.isArray(parsed.packages)
       ? (parsed.packages as WorkspaceSnapshot['packages']).slice(0, 10_000)

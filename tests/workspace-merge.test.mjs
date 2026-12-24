@@ -19,6 +19,7 @@ const BASE = {
   activeProfileId: 'profile-all',
   customProfiles: [],
   policyConfig: DEFAULT_POLICY,
+  agenticProfile: null,
 };
 
 function snapshotWith(settings) {
@@ -129,6 +130,26 @@ describe('resolveSnapshotSettings', () => {
       BASE
     );
     assert.equal(resolved.policyConfig.maxCvssThreshold, 10);
+  });
+
+  it('validates a stored agentic profile and treats a missing one as not set', () => {
+    const valid = { vector: 'AIVSS:1.0/LC:I/CP:C/AP:N/RH:N/ES:W', updatedAt: '2026-12-24T10:00:00.000Z' };
+    assert.deepEqual(resolveSnapshotSettings(snapshotWith({ ...BASE, agenticProfile: valid }), BASE).agenticProfile, valid);
+    assert.equal(
+      resolveSnapshotSettings(snapshotWith({ ...BASE, agenticProfile: { vector: 'bad' } }), BASE).agenticProfile,
+      null
+    );
+    const current = { ...BASE, agenticProfile: valid };
+    assert.equal(resolveSnapshotSettings(snapshotWith({ networkMode: 'LIVE_OSV' }), current).agenticProfile, null);
+  });
+
+  it('keeps an agentic profile edit made in this tab while another tab saves', () => {
+    const local = { ...BASE, agenticProfile: { vector: 'AIVSS:1.0/LC:D/CP:X/AP:X/RH:X/ES:X', updatedAt: '2026-12-24T11:00:00.000Z' } };
+    const remote = { ...BASE, themeMode: 'dark' };
+    const { settings, keptLocal } = mergeWorkspaceSettings(BASE, local, remote);
+    assert.deepEqual(settings.agenticProfile, local.agenticProfile);
+    assert.equal(settings.themeMode, 'dark');
+    assert.deepEqual(keptLocal, ['agenticProfile']);
   });
 
   it('covers every persisted setting key', () => {

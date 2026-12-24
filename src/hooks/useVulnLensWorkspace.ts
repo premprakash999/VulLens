@@ -29,6 +29,7 @@ import {
   setNetworkModeGuard,
   subscribeNetworkAudit,
 } from '@/src/lib/network-guard';
+import { parseAgenticProfileSetting } from '@/src/lib/agentic-detection';
 import { parseCisaKevJson } from '@/src/lib/parsers';
 import { DEFAULT_POLICY, parsePolicyConfig } from '@/src/lib/policy-engine';
 import { generateSafeId, sanitizeErrorMessage, sanitizeImportedWorkspace } from '@/src/lib/sanitize';
@@ -41,6 +42,7 @@ import {
 } from '@/src/lib/workspace-merge';
 import { buildWorkspaceSnapshot } from '@/src/lib/workspace-snapshot';
 import type {
+  AgenticProfileSetting,
   ArtifactScanRecord,
   CisaKevCatalog,
   CorrelatedFinding,
@@ -70,6 +72,7 @@ export function useVulnLensWorkspace() {
   const [userRole, setUserRole] = useState<UserRole>('dev');
   const [alertCvssThreshold, setAlertCvssThreshold] = useState<number>(8.0);
   const [policyConfig, setPolicyConfig] = useState<PolicyConfig>(DEFAULT_POLICY);
+  const [agenticProfile, setAgenticProfile] = useState<AgenticProfileSetting | null>(null);
 
   const [networkMode, setNetworkMode] = useState<NetworkMode>('LIVE_OSV');
   const [intelligenceSource, setIntelligenceSource] = useState<IntelligenceSource>('UNIFIED');
@@ -175,6 +178,7 @@ export function useVulnLensWorkspace() {
     activeProfileId,
     customProfiles,
     policyConfig,
+    agenticProfile,
   };
   const currentSettingsRef = useRef<WorkspaceSettings>(currentSettings);
   currentSettingsRef.current = currentSettings;
@@ -214,6 +218,7 @@ export function useVulnLensWorkspace() {
     setCustomProfiles(settings.customProfiles);
     setActiveProfileId(settings.activeProfileId);
     setPolicyConfig(settings.policyConfig);
+    setAgenticProfile(settings.agenticProfile);
     setDocuments(latest.documents || []);
     setPackages(latest.packages || []);
     setVitRecords(latest.vitRecords || []);
@@ -250,7 +255,12 @@ export function useVulnLensWorkspace() {
         setTriageNotes({});
         setCustomKevCatalog(null);
         setPolicyConfig(DEFAULT_POLICY);
-        syncedSettingsRef.current = { ...syncedSettingsRef.current, policyConfig: DEFAULT_POLICY };
+        setAgenticProfile(null);
+        syncedSettingsRef.current = {
+          ...syncedSettingsRef.current,
+          policyConfig: DEFAULT_POLICY,
+          agenticProfile: null,
+        };
         setBannerMessage({
           tone: 'info',
           text: 'Workspace was wiped in another browser tab.',
@@ -308,6 +318,8 @@ export function useVulnLensWorkspace() {
       const initialPolicy: PolicyConfig = saved?.policyConfig
         ? parsePolicyConfig(saved.policyConfig)
         : DEFAULT_POLICY;
+      const initialAgenticProfile = parseAgenticProfileSetting(saved?.agenticProfile);
+      setAgenticProfile(initialAgenticProfile);
       syncedSettingsRef.current = {
         networkMode: initialMode,
         userRole: initialRole,
@@ -319,6 +331,7 @@ export function useVulnLensWorkspace() {
         activeProfileId: initialProfileId,
         customProfiles: initialCustomProfiles,
         policyConfig: initialPolicy,
+        agenticProfile: initialAgenticProfile,
       };
 
       if (saved) {
@@ -381,6 +394,7 @@ export function useVulnLensWorkspace() {
           activeProfileId,
           customProfiles,
           policyConfig,
+          agenticProfile,
           documents,
           packages,
           vitRecords,
@@ -405,6 +419,7 @@ export function useVulnLensWorkspace() {
             activeProfileId,
             customProfiles,
             policyConfig,
+            agenticProfile,
           };
           broadcastWorkspaceSync({
             type: 'WORKSPACE_UPDATED',
@@ -441,6 +456,7 @@ export function useVulnLensWorkspace() {
     activeProfileId,
     customProfiles,
     policyConfig,
+    agenticProfile,
     documents,
     packages,
     vitRecords,
@@ -758,6 +774,7 @@ export function useVulnLensWorkspace() {
         activeProfileId,
         customProfiles,
         policyConfig,
+        agenticProfile,
         documents,
         packages,
         vitRecords,
@@ -769,6 +786,7 @@ export function useVulnLensWorkspace() {
     );
   }, [
     activeProfileId,
+    agenticProfile,
     alertCvssThreshold,
     artifactRecords,
     browserNotificationsEnabled,
@@ -806,6 +824,7 @@ export function useVulnLensWorkspace() {
       if (parsed.customProfiles) setCustomProfiles(parsed.customProfiles);
       if (parsed.activeProfileId) setActiveProfileId(parsed.activeProfileId);
       if (parsed.policyConfig) setPolicyConfig(parsed.policyConfig);
+      if (parsed.agenticProfile !== undefined) setAgenticProfile(parsed.agenticProfile);
       parsedBundleCacheRef.current.clear();
       setDocuments(parsed.documents || []);
       setPackages(parsed.packages || []);
@@ -851,6 +870,7 @@ export function useVulnLensWorkspace() {
     setCustomProfiles([]);
     setActiveProfileId('profile-all');
     setPolicyConfig(DEFAULT_POLICY);
+    setAgenticProfile(null);
     setBannerMessage({
       tone: 'info',
       text: 'All local IndexedDB stores, radar caches, OSV caches, and triage notes have been wiped.',
@@ -911,6 +931,8 @@ export function useVulnLensWorkspace() {
     setAlertCvssThreshold,
     policyConfig,
     setPolicyConfig,
+    agenticProfile,
+    setAgenticProfile,
     browserNotificationsEnabled,
     networkMode,
     intelligenceSource,

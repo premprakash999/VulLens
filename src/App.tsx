@@ -189,6 +189,8 @@ export default function App() {
                   alertCvssThreshold={ws.alertCvssThreshold}
                   policyConfig={ws.policyConfig}
                   onUpdatePolicyConfig={ws.setPolicyConfig}
+                  agenticProfile={ws.agenticProfile}
+                  onChangeAgenticProfile={ws.setAgenticProfile}
                   onBulkSaveTriageNotes={ws.handleBulkSaveTriageNotes}
                   browserNotificationsEnabled={ws.browserNotificationsEnabled}
                   onChangeAlertCvssThreshold={ws.setAlertCvssThreshold}

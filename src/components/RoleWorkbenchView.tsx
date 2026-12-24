@@ -24,6 +24,7 @@ import {
   ManagerMetricsPanel,
   type ManagerPivotFilter,
 } from '@/src/components/workbench/ManagerMetricsPanel';
+import { AgenticProfilePanel } from '@/src/components/workbench/AgenticProfilePanel';
 import { PersonaInsightsPanel } from '@/src/components/workbench/PersonaInsightsPanel';
 import { RepoFindingsTable } from '@/src/components/workbench/RepoFindingsTable';
 import type { ActiveScreen } from '@/src/hooks/useVulnLensWorkspace';
@@ -43,6 +44,7 @@ import {
 import type { SourceFetchStatus } from '@/src/lib/threat-radar';
 import { cn } from '@/src/lib/utils';
 import type {
+  AgenticProfileSetting,
   CorrelatedFinding,
   IntelligenceSource,
   NetworkMode,
@@ -74,6 +76,8 @@ interface RoleWorkbenchViewProps {
   readonly alertCvssThreshold: number;
   readonly policyConfig: PolicyConfig;
   readonly onUpdatePolicyConfig: (policy: PolicyConfig) => void;
+  readonly agenticProfile: AgenticProfileSetting | null;
+  readonly onChangeAgenticProfile: (profile: AgenticProfileSetting | null) => void;
   readonly onBulkSaveTriageNotes: (notes: readonly TriageNote[]) => void;
   readonly browserNotificationsEnabled: boolean;
   readonly onChangeAlertCvssThreshold: (threshold: number) => void;
@@ -146,6 +150,8 @@ export function RoleWorkbenchView({
   alertCvssThreshold,
   policyConfig,
   onUpdatePolicyConfig,
+  agenticProfile,
+  onChangeAgenticProfile,
   onBulkSaveTriageNotes,
   browserNotificationsEnabled,
   onChangeAlertCvssThreshold,
@@ -1045,6 +1051,12 @@ export function RoleWorkbenchView({
         onUpdatePolicyConfig={onUpdatePolicyConfig}
         scanHistory={scanHistory}
         packageCount={packages.length}
+      />
+
+      <AgenticProfilePanel
+        packages={packages}
+        agenticProfile={agenticProfile}
+        onChangeAgenticProfile={onChangeAgenticProfile}
       />
 
       {userRole === 'manager' && (

@@ -1,3 +1,4 @@
+import { parseAgenticProfileSetting } from '@/src/lib/agentic-detection';
 import { parsePolicyConfig } from '@/src/lib/policy-engine';
 import { sanitizeTriageNotesMap } from '@/src/lib/sanitize';
 import {
@@ -184,6 +185,7 @@ export function migrateAndValidateWorkspaceSnapshot(raw: unknown): WorkspaceSnap
         >)
       : [],
     policyConfig: isObj(r.policyConfig) ? parsePolicyConfig(r.policyConfig) : undefined,
+    agenticProfile: parseAgenticProfileSetting(r.agenticProfile),
     documents: documents as WorkspaceSnapshot['documents'],
     packages: packages as WorkspaceSnapshot['packages'],
     vitRecords: vitRecords as WorkspaceSnapshot['vitRecords'],

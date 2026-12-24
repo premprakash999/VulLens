@@ -14,6 +14,7 @@ export type WorkspaceSnapshotState = Pick<
   | 'activeProfileId'
   | 'customProfiles'
   | 'policyConfig'
+  | 'agenticProfile'
   | 'documents'
   | 'packages'
   | 'vitRecords'
@@ -47,6 +48,7 @@ export function buildWorkspaceSnapshot(
     activeProfileId: state.activeProfileId,
     customProfiles: state.customProfiles,
     policyConfig: state.policyConfig,
+    agenticProfile: state.agenticProfile,
     documents: state.documents,
     packages: state.packages,
     vitRecords: state.vitRecords,
