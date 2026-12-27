@@ -97,6 +97,43 @@ export function AgenticProfilePanel({ packages, agenticProfile, onChangeAgenticP
     onChangeAgenticProfile(toSetting(next as unknown as AgenticProfile));
   };
 
+  const isCompactOptIn = detection.components.length === 0 && !agenticProfile && !questionsOpen;
+
+  if (isCompactOptIn) {
+    return (
+      <section
+        aria-labelledby="agentic-profile-title"
+        data-testid="agentic-profile-panel"
+        className="rounded-lg border border-border bg-card px-3.5 py-2 flex flex-wrap items-center justify-between gap-2"
+      >
+        <div className="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
+          <h3
+            id="agentic-profile-title"
+            className="text-xs font-semibold text-foreground flex items-center gap-1.5"
+          >
+            <Bot className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            <span>Agentic AI profile</span>
+          </h3>
+          <span className="text-[11px] text-muted-foreground">
+            · OWASP AIVSS v1.0 · Not set (no AI packages detected)
+          </span>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 px-2.5 text-[11px]"
+          onClick={() => setQuestionsOpen(true)}
+          aria-expanded={false}
+          aria-controls="agentic-profile-questions"
+        >
+          <ChevronDown className="h-3.5 w-3.5" />
+          <span>Configure AIVSS</span>
+        </Button>
+      </section>
+    );
+  }
+
   return (
     <section
       aria-labelledby="agentic-profile-title"

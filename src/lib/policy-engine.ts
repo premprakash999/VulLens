@@ -17,6 +17,9 @@ export const DEFAULT_POLICY: PolicyConfig = {
   blockOnSlaOverdue: true,
   blockOnUnpinnedActions: true,
   blockOnEolBaseImages: true,
+  blockOnMcpSecrets: false,
+  blockOnUnpinnedMcp: false,
+  blockOnInsecureMcpTransport: false,
   ignoreDevDependencies: true,
   respectValidWaivers: true,
 };
@@ -57,6 +60,12 @@ export function parsePolicyConfig(raw: unknown): PolicyConfig {
     blockOnSlaOverdue: bool('blockOnSlaOverdue', DEFAULT_POLICY.blockOnSlaOverdue),
     blockOnUnpinnedActions: bool('blockOnUnpinnedActions', DEFAULT_POLICY.blockOnUnpinnedActions),
     blockOnEolBaseImages: bool('blockOnEolBaseImages', DEFAULT_POLICY.blockOnEolBaseImages),
+    blockOnMcpSecrets: bool('blockOnMcpSecrets', DEFAULT_POLICY.blockOnMcpSecrets ?? false),
+    blockOnUnpinnedMcp: bool('blockOnUnpinnedMcp', DEFAULT_POLICY.blockOnUnpinnedMcp ?? false),
+    blockOnInsecureMcpTransport: bool(
+      'blockOnInsecureMcpTransport',
+      DEFAULT_POLICY.blockOnInsecureMcpTransport ?? false
+    ),
     ignoreDevDependencies: bool('ignoreDevDependencies', DEFAULT_POLICY.ignoreDevDependencies),
     respectValidWaivers: bool('respectValidWaivers', DEFAULT_POLICY.respectValidWaivers),
   };
@@ -133,6 +142,16 @@ export function evaluatePolicy(
     }
     if (policy.blockOnEolBaseImages && f.ecosystem === 'Docker' && f.baseImageDetail?.eolDate) {
       add('EOL_BASE_IMAGE', `Base image ${f.baseImageDetail.currentTag} is end-of-life`);
+    }
+    const upperId = (f.cveId || f.advisoryId || '').toUpperCase();
+    if (policy.blockOnMcpSecrets && upperId === 'MCP-HARDCODED-SECRET') {
+      add('MCP_SECURITY', `Hardcoded secret detected in MCP configuration (${f.packageName})`);
+    }
+    if (policy.blockOnUnpinnedMcp && upperId === 'MCP-UNPINNED-NPX') {
+      add('MCP_SECURITY', `Unpinned MCP server package ${f.packageName} executed without version pin`);
+    }
+    if (policy.blockOnInsecureMcpTransport && upperId === 'MCP-INSECURE-TRANSPORT') {
+      add('MCP_SECURITY', `Plaintext HTTP transport configured for remote MCP server (${f.packageName})`);
     }
   }
 

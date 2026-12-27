@@ -162,6 +162,24 @@ function sanitizeIngestedDocuments(raw: unknown[]): WorkspaceSnapshot['documents
   return out;
 }
 
+export function resolveImportedNetworkMode(
+  currentMode: NetworkMode,
+  importedMode?: NetworkMode
+): { readonly nextMode: NetworkMode; readonly preservedAirGap: boolean } {
+  const sanitizedImported: NetworkMode =
+    importedMode === 'LIVE_OSV' ? 'LIVE_OSV' : 'AIR_GAPPED';
+  if (currentMode === 'AIR_GAPPED') {
+    return {
+      nextMode: 'AIR_GAPPED',
+      preservedAirGap: sanitizedImported === 'LIVE_OSV',
+    };
+  }
+  return {
+    nextMode: sanitizedImported,
+    preservedAirGap: false,
+  };
+}
+
 export function sanitizeImportedWorkspace(content: string): Partial<WorkspaceSnapshot> {
   if (new Blob([content]).size > MAX_LOCAL_FILE_BYTES) {
     throw new Error('Workspace file exceeds the 15 MB local import limit.');
@@ -172,7 +190,7 @@ export function sanitizeImportedWorkspace(content: string): Partial<WorkspaceSna
   }
 
   const networkMode: NetworkMode =
-    parsed.networkMode === 'AIR_GAPPED' ? 'AIR_GAPPED' : 'LIVE_OSV';
+    parsed.networkMode === 'LIVE_OSV' ? 'LIVE_OSV' : 'AIR_GAPPED';
   const userRole =
     typeof parsed.userRole === 'string' && ALLOWED_ROLES.has(parsed.userRole as UserRole)
       ? (parsed.userRole as UserRole)

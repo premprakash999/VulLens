@@ -36,8 +36,16 @@ const rules = (ecosystem: Ecosystem, role: AgenticRole, patterns: readonly strin
  */
 export const AGENTIC_PACKAGE_RULES: readonly AgenticPackageRule[] = [
   // npm
-  ...rules('npm', 'multi-agent', ['@langchain/langgraph', '@openai/agents', '@mastra/core']),
-  ...rules('npm', 'framework', ['langchain', '@langchain/*', 'llamaindex', 'ai', '@ai-sdk/*', 'genkit']),
+  ...rules('npm', 'multi-agent', ['@langchain/langgraph', '@openai/agents', '@mastra/core', '@a2a-js/sdk']),
+  ...rules('npm', 'framework', [
+    'langchain',
+    '@langchain/*',
+    'llamaindex',
+    'ai',
+    '@ai-sdk/*',
+    'genkit',
+    '@anthropic-ai/claude-agent-sdk',
+  ]),
   ...rules('npm', 'model-sdk', [
     'openai',
     '@anthropic-ai/sdk',
@@ -58,6 +66,8 @@ export const AGENTIC_PACKAGE_RULES: readonly AgenticPackageRule[] = [
     'weaviate-ts-client',
     'mem0ai',
     'faiss-node',
+    '@zilliz/milvus2-sdk-node',
+    '@lancedb/lancedb',
   ]),
   // PyPI
   ...rules('PyPI', 'multi-agent', [
@@ -68,6 +78,8 @@ export const AGENTIC_PACKAGE_RULES: readonly AgenticPackageRule[] = [
     'ag2',
     'openai-agents',
     'google-adk',
+    'agno',
+    'a2a-sdk',
   ]),
   ...rules('PyPI', 'framework', [
     'langchain',
@@ -79,6 +91,9 @@ export const AGENTIC_PACKAGE_RULES: readonly AgenticPackageRule[] = [
     'haystack-ai',
     'pydantic-ai',
     'dspy',
+    'claude-agent-sdk',
+    'strands-agents',
+    'browser-use',
   ]),
   ...rules('PyPI', 'model-sdk', [
     'openai',
@@ -104,6 +119,9 @@ export const AGENTIC_PACKAGE_RULES: readonly AgenticPackageRule[] = [
     'pgvector',
     'mem0ai',
     'lancedb',
+    'letta',
+    'pymilvus',
+    'redisvl',
   ]),
   // Maven (group:artifact)
   ...rules('Maven', 'framework', ['dev.langchain4j:*', 'org.springframework.ai:*']),
@@ -117,4 +135,9 @@ export const AGENTIC_PACKAGE_RULES: readonly AgenticPackageRule[] = [
   ...rules('Go', 'framework', ['github.com/tmc/langchaingo', 'github.com/cloudwego/eino']),
   ...rules('Go', 'model-sdk', ['github.com/openai/openai-go', 'github.com/anthropics/anthropic-sdk-go']),
   ...rules('Go', 'tools', ['github.com/mark3labs/mcp-go', 'github.com/modelcontextprotocol/go-sdk']),
+  // Rust (crates.io)
+  ...rules('crates.io', 'framework', ['rig-core']),
+  ...rules('crates.io', 'model-sdk', ['async-openai']),
+  ...rules('crates.io', 'tools', ['rmcp']),
+  ...rules('crates.io', 'memory', ['qdrant-client']),
 ];

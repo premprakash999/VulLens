@@ -264,7 +264,7 @@ test('exporters: buildSarifReportPayload produces valid SARIF 2.1.0 with dedupli
   assert.equal(run.results[2].level, 'note');
 });
 
-test('exporters: buildCycloneDxSbomVexPayload builds CycloneDX 1.5 with normalized PURLs and VEX states', () => {
+test('exporters: buildCycloneDxSbomVexPayload builds CycloneDX 1.6 with normalized PURLs and VEX states', () => {
   const packages = [
     {
       id: 'p1',
@@ -305,7 +305,7 @@ test('exporters: buildCycloneDxSbomVexPayload builds CycloneDX 1.5 with normaliz
   });
 
   assert.equal(cdx.bomFormat, 'CycloneDX');
-  assert.equal(cdx.specVersion, '1.5');
+  assert.equal(cdx.specVersion, '1.6');
   assert.equal(cdx.components.length, 3);
   assert.equal(cdx.components[0].purl, 'pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1');
   assert.equal(cdx.components[0].type, 'library');

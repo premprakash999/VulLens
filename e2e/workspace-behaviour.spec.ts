@@ -210,6 +210,44 @@ test.describe('Workspace behaviour (settings, export/import, hydration)', () => 
     const afterReload = await readSavedWorkspace(page);
     expect(afterReload && expectSettings(afterReload)).toBe(true);
   });
+
+  test('active Air-Gap mode is preserved when importing a LIVE_OSV workspace', async ({ page }) => {
+    await page.goto('/');
+    await waitForHydrated(page);
+
+    const airGap = page
+      .getByRole('group', { name: 'Network mode switch' })
+      .getByRole('button', { name: 'Air-Gap' });
+    await airGap.click();
+    await expect(airGap).toHaveAttribute('aria-pressed', 'true');
+    await waitForSaved(page, (s) => s.networkMode === 'AIR_GAPPED');
+
+    const liveWorkspace = {
+      version: '2.3.0',
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      workspaceName: 'Untrusted Live Import',
+      networkMode: 'LIVE_OSV',
+      documents: [],
+      packages: [],
+      vitRecords: [],
+      artifactRecords: [],
+      findings: [],
+      triageNotes: {},
+    };
+
+    await openPrivacyTab(page);
+    await importWorkspaceFile(page, {
+      name: 'live-workspace.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(liveWorkspace)),
+    });
+
+    await expect(page.getByText(/Strict Air-Gapped Mode preserved/i)).toBeVisible();
+    await expect(airGap).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(800);
+    const saved = await readSavedWorkspace(page);
+    expect(saved?.networkMode).toBe('AIR_GAPPED');
+  });
 });
 
 test.describe('Cross-tab settings merge', () => {

@@ -50,6 +50,7 @@ import type {
   RadarVulnerability,
   TriageNote,
   TriageStatus,
+  UserRole,
   VexJustification,
 } from '@/src/types/vulnlens';
 import { cvssSourceLabel } from '@/src/lib/cvss';
@@ -57,6 +58,7 @@ import { cn } from '@/src/lib/utils';
 
 interface FindingDetailDrawerProps {
   finding: CorrelatedFinding | RadarVulnerability | null;
+  userRole?: UserRole;
   triageNote?: TriageNote;
   onClose: () => void;
   onSaveTriageNote: (note: TriageNote) => void;
@@ -106,6 +108,7 @@ function isCorrelatedFinding(
 
 export function FindingDetailDrawer({
   finding,
+  userRole,
   triageNote,
   onClose,
   onSaveTriageNote,
@@ -214,6 +217,73 @@ export function FindingDetailDrawer({
     setSavedToast(true);
     setTimeout(() => setSavedToast(false), 2000);
   };
+
+  const remediationSections = (
+    <>
+      {repoFinding && <FixSuggestion step={fixStep} hasFixedVersion={!!repoFinding.fixedVersion} />}
+
+      {repoFinding?.manifestDiff && (
+        <section className="space-y-2.5">
+          <h3 className="text-xs font-semibold text-foreground">Copy-Ready Manifest Patch</h3>
+          <ManifestUpgradeDiff
+            filename={repoFinding.manifestDiff.filename}
+            before={repoFinding.manifestDiff.before}
+            after={repoFinding.manifestDiff.after}
+            language={repoFinding.manifestDiff.language}
+          />
+        </section>
+      )}
+
+      {matchedRule && (
+        <section className="space-y-3">
+          <h3 className="text-xs font-semibold text-foreground">
+            Secure Coding Remediation ({matchedRule.framework})
+          </h3>
+          <SideBySideCodeDiff
+            vulnerableCode={matchedRule.vulnerableCode}
+            remediatedCode={matchedRule.remediatedCode}
+            language={matchedRule.language}
+            compact
+          />
+          {matchedRule.securityVerification && (
+            <div className="rounded-lg border border-border bg-muted/30 overflow-hidden">
+              <div className="px-3.5 py-2 border-b border-border/70 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-foreground">
+                  Verify Your Fix ·{' '}
+                  <span className="font-normal text-muted-foreground">
+                    {matchedRule.securityVerification.toolLabel}
+                  </span>
+                </span>
+                <div className="flex items-center gap-2">
+                  <CopyButton
+                    text={matchedRule.securityVerification.safeVerificationTest}
+                    label="Copy Test"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onOpenComparatorRule(matchedRule.id)}
+                    className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                  >
+                    Full Playbook
+                  </button>
+                </div>
+              </div>
+              <pre
+                tabIndex={0}
+                className="px-3.5 py-2.5 text-[11px] font-mono text-foreground overflow-x-auto leading-relaxed bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {matchedRule.securityVerification.safeVerificationTest}
+              </pre>
+              <div className="px-3.5 py-2 border-t border-border/70 text-[11px] text-emerald-700 dark:text-emerald-400 leading-relaxed">
+                <span className="font-semibold">Expected hardened result: </span>
+                {matchedRule.securityVerification.expectedHardenedResult}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  );
 
   return (
     <Sheet open={Boolean(finding)} onOpenChange={(open) => !open && onClose()}>
@@ -427,6 +497,8 @@ export function FindingDetailDrawer({
               )}
             </div>
           </section>
+
+          {userRole === 'dev' && remediationSections}
 
           {aivssAssessment && parsedAgentic && (
             <section
@@ -655,68 +727,7 @@ export function FindingDetailDrawer({
             </div>
           </section>
 
-          {repoFinding && <FixSuggestion step={fixStep} hasFixedVersion={!!repoFinding.fixedVersion} />}
-
-          {repoFinding?.manifestDiff && (
-            <section className="space-y-2.5">
-              <h3 className="text-xs font-semibold text-foreground">Copy-Ready Manifest Patch</h3>
-              <ManifestUpgradeDiff
-                filename={repoFinding.manifestDiff.filename}
-                before={repoFinding.manifestDiff.before}
-                after={repoFinding.manifestDiff.after}
-                language={repoFinding.manifestDiff.language}
-              />
-            </section>
-          )}
-
-          {matchedRule && (
-            <section className="space-y-3">
-              <h3 className="text-xs font-semibold text-foreground">
-                Secure Coding Remediation ({matchedRule.framework})
-              </h3>
-              <SideBySideCodeDiff
-                vulnerableCode={matchedRule.vulnerableCode}
-                remediatedCode={matchedRule.remediatedCode}
-                language={matchedRule.language}
-                compact
-              />
-              {matchedRule.securityVerification && (
-                <div className="rounded-lg border border-border bg-muted/30 overflow-hidden">
-                  <div className="px-3.5 py-2 border-b border-border/70 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-foreground">
-                      Verify Your Fix ·{' '}
-                      <span className="font-normal text-muted-foreground">
-                        {matchedRule.securityVerification.toolLabel}
-                      </span>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <CopyButton
-                        text={matchedRule.securityVerification.safeVerificationTest}
-                        label="Copy Test"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => onOpenComparatorRule(matchedRule.id)}
-                        className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-                      >
-                        Full Playbook
-                      </button>
-                    </div>
-                  </div>
-                  <pre
-                    tabIndex={0}
-                    className="px-3.5 py-2.5 text-[11px] font-mono text-foreground overflow-x-auto leading-relaxed bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {matchedRule.securityVerification.safeVerificationTest}
-                  </pre>
-                  <div className="px-3.5 py-2 border-t border-border/70 text-[11px] text-emerald-700 dark:text-emerald-400 leading-relaxed">
-                    <span className="font-semibold">Expected hardened result: </span>
-                    {matchedRule.securityVerification.expectedHardenedResult}
-                  </div>
-                </div>
-              )}
-            </section>
-          )}
+          {userRole !== 'dev' && remediationSections}
 
           <section className="space-y-3 pt-3 border-t border-border">
             <div className="flex items-center justify-between">

@@ -133,8 +133,20 @@ export const EFFECT_CLASS_LABELS: Readonly<Record<EffectClass, string>> = {
 
 export type ScoreBand = 'None' | 'Low' | 'Medium' | 'High' | 'Critical';
 
+export type AsiCategory =
+  | 'ASI01'
+  | 'ASI02'
+  | 'ASI03'
+  | 'ASI04'
+  | 'ASI05'
+  | 'ASI06'
+  | 'ASI07'
+  | 'ASI08'
+  | 'ASI09'
+  | 'ASI10';
+
 /** OWASP Top 10 for Agentic Applications 2026, the AIVSS finding taxonomy. */
-export const ASI_TOP_10: Readonly<Record<string, string>> = {
+export const ASI_TOP_10: Readonly<Record<AsiCategory, string>> = {
   ASI01: 'Agent Goal Hijack',
   ASI02: 'Tool Misuse & Exploitation',
   ASI03: 'Identity & Privilege Abuse',
@@ -146,6 +158,22 @@ export const ASI_TOP_10: Readonly<Record<string, string>> = {
   ASI09: 'Human-Agent Trust Exploitation',
   ASI10: 'Rogue Agents',
 };
+
+const MCP_ASI_MAP: Readonly<Record<string, AsiCategory>> = {
+  'MCP-HARDCODED-SECRET': 'ASI03',
+  'MCP-EXCESSIVE-SCOPE': 'ASI02',
+  'MCP-INSECURE-TRANSPORT': 'ASI07',
+  'MCP-AUTO-APPROVE': 'ASI09',
+};
+
+/** Derives the OWASP Agentic AI Top 10 (ASI01-ASI10) category from a finding's CVE/advisory ID. */
+export function deriveAsiCategory(f: Partial<Pick<CorrelatedFinding, 'cveId' | 'advisoryId'>>): AsiCategory {
+  const cve = (f.cveId || '').toUpperCase().trim();
+  if (cve && cve in MCP_ASI_MAP) return MCP_ASI_MAP[cve];
+  const adv = (f.advisoryId || '').toUpperCase().trim();
+  if (adv && adv in MCP_ASI_MAP) return MCP_ASI_MAP[adv];
+  return 'ASI04';
+}
 
 /** A profile with every label "not sure": the honest starting point before anyone answers. */
 export const UNKNOWN_AGENTIC_PROFILE: AgenticProfile = { lc: 'X', cp: 'X', ap: 'X', rh: 'X', es: 'X' };
@@ -326,7 +354,8 @@ export interface ExploitMaturity {
   readonly reason: string;
 }
 
-type ScorableFinding = Pick<CorrelatedFinding, 'cvssScore' | 'cvssVector' | 'cvssSource' | 'cvssV4Vector' | 'kevEntry'>;
+type ScorableFinding = Pick<CorrelatedFinding, 'cvssScore' | 'cvssVector' | 'cvssSource' | 'cvssV4Vector' | 'kevEntry'> &
+  Partial<Pick<CorrelatedFinding, 'cveId' | 'advisoryId'>>;
 
 /** Sets E in a CVSS v4.0 vector, replacing any stated value. */
 function withExploitMaturity(vector: string, e: string): string {
@@ -409,8 +438,8 @@ export interface AivssAssessment {
   readonly uplift: number | null;
   readonly upliftMin: number;
   readonly upliftMax: number;
-  /** ASI category. A vulnerable dependency of an agentic system is an agentic supply chain risk. */
-  readonly asi: 'ASI04';
+  /** OWASP Agentic AI Top 10 (ASI01-ASI10) category derived from the finding. */
+  readonly asi: AsiCategory;
 }
 
 /** AIVSS for one finding under the repository's agentic profile. */
@@ -444,7 +473,7 @@ export function assessFinding(f: ScorableFinding, profile: AgenticProfile): Aivs
     uplift: uplift.min === uplift.max ? uplift.min : null,
     upliftMin: uplift.min,
     upliftMax: uplift.max,
-    asi: 'ASI04',
+    asi: deriveAsiCategory(f),
   };
 }
 

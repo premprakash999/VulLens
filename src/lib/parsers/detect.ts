@@ -1,6 +1,21 @@
 /** Auto-detection of an uploaded file's SourceFileType from its name and content. */
-import { safeJsonParse } from '@/src/lib/parsers/shared';
+import { safeJsonParse, stripJsoncCommentsAndTrailingCommas } from '@/src/lib/parsers/shared';
 import type { SourceFileType } from '@/src/types/vulnlens';
+
+function isMcpServersObject(obj: unknown): boolean {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  const entries = Object.values(obj as Record<string, unknown>);
+  if (entries.length === 0) return false;
+  return entries.some((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const e = entry as Record<string, unknown>;
+    return (
+      (typeof e.command === 'string' && e.command.trim().length > 0) ||
+      (typeof e.url === 'string' && e.url.trim().length > 0) ||
+      (typeof e.serverUrl === 'string' && e.serverUrl.trim().length > 0)
+    );
+  });
+}
 
 export function detectSourceFileType(filename: string, content: string): SourceFileType {
   const lower = filename.toLowerCase();
@@ -189,6 +204,13 @@ export function detectSourceFileType(filename: string, content: string): SourceF
       ) {
         return 'scanner-json';
       }
+      if (
+        parsed &&
+        !Array.isArray(parsed) &&
+        (isMcpServersObject(parsed.mcpServers) || isMcpServersObject(parsed.servers))
+      ) {
+        return 'mcp-config';
+      }
       if (parsed && !Array.isArray(parsed) && (parsed.lockfileVersion || (parsed.packages && parsed.name))) {
         return 'package-lock.json';
       }
@@ -203,9 +225,25 @@ export function detectSourceFileType(filename: string, content: string): SourceF
         return 'servicenow-vit';
       }
     } catch {
-      // Check JSONC bun.lock fallback
+      // Check JSONC bun.lock or VS Code MCP config fallback
       if (/"lockfileVersion"\s*:/.test(trimmed) && /"packages"\s*:\s*\{/.test(trimmed)) {
         return 'bun.lock';
+      }
+      if (/"(?:mcpServers|servers)"\s*:\s*\{/.test(trimmed)) {
+        try {
+          const jsoncParsed = safeJsonParse<Record<string, unknown>>(
+            stripJsoncCommentsAndTrailingCommas(trimmed)
+          );
+          if (
+            jsoncParsed &&
+            !Array.isArray(jsoncParsed) &&
+            (isMcpServersObject(jsoncParsed.mcpServers) || isMcpServersObject(jsoncParsed.servers))
+          ) {
+            return 'mcp-config';
+          }
+        } catch {
+          // ignore malformed JSONC
+        }
       }
     }
   }

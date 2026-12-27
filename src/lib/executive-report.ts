@@ -372,11 +372,11 @@ export function buildExecutiveSecurityReport(
   >();
 
   for (const f of sortedFindings) {
-    const key = f.owaspCategory || 'A06:2021';
+    const key = f.owaspCategory || 'A03:2025';
     const existing = owaspMap.get(key) || {
       owaspCategory: key,
-      owaspName: f.owaspName || 'Vulnerable and Outdated Components',
-      owaspAsvs: f.owaspAsvs || 'ASVS V14.2',
+      owaspName: f.owaspName || 'Software Supply Chain Failures',
+      owaspAsvs: f.owaspAsvs || 'ASVS 5.0 V15.1',
       findingCount: 0,
       criticalOrHighCount: 0,
       kevCount: 0,
@@ -615,7 +615,7 @@ export function buildExecutiveSecurityReport(
         slaDueDate: f.slaDueDate || f.kevEntry?.dueDate || f.vitRecord?.dueDate || null,
         slaDaysRemaining: typeof f.slaDaysRemaining === 'number' ? f.slaDaysRemaining : null,
         owaspCategory: f.owaspCategory,
-        owaspAsvs: f.owaspAsvs || 'ASVS V14.2',
+        owaspAsvs: f.owaspAsvs || 'ASVS 5.0 V15.1',
         cweIds: f.cweIds,
         serviceNowVit: f.vitRecord?.vitNumber || null,
         assignmentGroup: f.vitRecord?.assignmentGroup || null,
@@ -1110,7 +1110,7 @@ export async function exportExecutiveReportPdf(input: ExecutiveReportInput): Pro
     y += 20;
   }
 
-  // --- Section 3: OWASP Top 10:2021 & ASVS Posture ---
+  // --- Section 3: OWASP Top 10:2025 & ASVS 5.0 Posture ---
   if (report.owaspBreakdown.length > 0) {
     if (y > pageHeight - 150) {
       doc.addPage();
@@ -1119,7 +1119,7 @@ export async function exportExecutiveReportPdf(input: ExecutiveReportInput): Pro
     doc.setTextColor(15, 23, 42);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
-    doc.text('3. OWASP Top 10:2021 & ASVS 4.0 Coverage', margin, y);
+    doc.text('3. OWASP Top 10:2025 & ASVS 5.0 Coverage', margin, y);
     y += 10;
 
     autoTable(doc, {

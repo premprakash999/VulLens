@@ -107,39 +107,50 @@ function validateAllowedExternalEndpoint(url: string, method: string): HostValid
     lowerRaw.includes('%2e') ||
     parsedUrl.pathname.toLowerCase().includes('..') ||
     parsedUrl.pathname.toLowerCase().includes('%2e');
+  if (hasPathTraversal) {
+    return { allowed: false, isOsvApi: false, summary: '' };
+  }
   const isGetMethod = method === 'GET';
+  const isOsvMethod = method === 'GET' || method === 'POST';
 
   const isOsvApi =
-    parsedUrl.hostname === 'api.osv.dev' && parsedUrl.pathname.startsWith('/v1/');
+    isOsvMethod &&
+    parsedUrl.hostname === 'api.osv.dev' &&
+    parsedUrl.pathname.startsWith('/v1/');
   const isDepsDev =
-    parsedUrl.hostname === 'api.deps.dev' && parsedUrl.pathname.startsWith('/v3/');
+    isGetMethod &&
+    parsedUrl.hostname === 'api.deps.dev' &&
+    parsedUrl.pathname.startsWith('/v3/');
   const isOsvGcs =
+    isGetMethod &&
     parsedUrl.hostname === 'storage.googleapis.com' &&
     parsedUrl.pathname.startsWith('/osv-vulnerabilities/');
   const isNvdApi =
+    isGetMethod &&
     parsedUrl.hostname === 'services.nvd.nist.gov' &&
     parsedUrl.pathname.startsWith('/rest/json/cves/2.0');
   const isCisaKev =
-    (parsedUrl.hostname === 'www.cisa.gov' &&
+    isGetMethod &&
+    ((parsedUrl.hostname === 'www.cisa.gov' &&
       parsedUrl.pathname.startsWith('/sites/default/files/feeds/')) ||
-    (parsedUrl.hostname === 'raw.githubusercontent.com' &&
-      parsedUrl.pathname.startsWith('/cisagov/kev-data/'));
+      (parsedUrl.hostname === 'raw.githubusercontent.com' &&
+        parsedUrl.pathname.startsWith('/cisagov/kev-data/')));
   const isGhsaApi =
+    isGetMethod &&
     parsedUrl.hostname === 'api.github.com' &&
     parsedUrl.pathname.startsWith('/advisories');
   const isGitHubRepoMeta =
     isGetMethod &&
-    !hasPathTraversal &&
     parsedUrl.hostname === 'api.github.com' &&
     /^\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/(?:git\/trees|contents)\/[A-Za-z0-9_./%-]+)?$/.test(
       parsedUrl.pathname
     );
   const isGitHubRawManifest =
     isGetMethod &&
-    !hasPathTraversal &&
     parsedUrl.hostname === 'raw.githubusercontent.com' &&
     /^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_./%-]+\/.+$/.test(parsedUrl.pathname);
   const isEpssApi =
+    isGetMethod &&
     parsedUrl.hostname === 'api.first.org' &&
     parsedUrl.pathname.startsWith('/data/v1/epss');
 
@@ -255,8 +266,10 @@ export async function guardedFetch(
     let sanitizedHeaders = init?.headers;
     try {
       const targetHost = new URL(url).hostname.toLowerCase();
-      if (targetHost !== 'api.github.com' && sanitizedHeaders) {
-        const hdrs = new Headers(sanitizedHeaders);
+      const sourceHeaders =
+        init?.headers ?? (input instanceof Request ? input.headers : undefined);
+      if (targetHost !== 'api.github.com' && sourceHeaders) {
+        const hdrs = new Headers(sourceHeaders);
         if (hdrs.has('authorization')) {
           hdrs.delete('authorization');
           sanitizedHeaders = hdrs;

@@ -22,9 +22,11 @@ import type {
   CorrelatedFinding,
   ParsedPackage,
   TriageNote,
+  UserRole,
 } from '@/src/types/vulnlens';
 
 interface WorkbenchExportMenuProps {
+  readonly userRole: UserRole;
   readonly findings: CorrelatedFinding[];
   readonly filteredFindings: CorrelatedFinding[];
   readonly packages: ParsedPackage[];
@@ -36,6 +38,7 @@ interface WorkbenchExportMenuProps {
 }
 
 export function WorkbenchExportMenu({
+  userRole,
   findings,
   filteredFindings,
   packages,
@@ -47,6 +50,9 @@ export function WorkbenchExportMenu({
 }: WorkbenchExportMenuProps) {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const primaryExport: 'action-plan' | 'sarif' | 'executive-pdf' =
+    userRole === 'dev' ? 'action-plan' : userRole === 'seceng' ? 'sarif' : 'executive-pdf';
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -68,21 +74,49 @@ export function WorkbenchExportMenu({
 
   return (
     <>
-      <Button
-        type="button"
-        variant={findings.length > 0 ? 'default' : 'outline'}
-        size="sm"
-        disabled={isExportingPdf}
-        onClick={() => void onExportExecutivePdf()}
-        title="Download comprehensive Executive Security Report (.pdf)"
-      >
-        {isExportingPdf ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <FileDown className="h-3.5 w-3.5" />
-        )}
-        <span>{isExportingPdf ? 'Generating PDF...' : 'Executive PDF'}</span>
-      </Button>
+      {primaryExport === 'action-plan' && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={findings.length === 0}
+          onClick={() => exportActionPlanToMarkdown(filteredFindings, triageNotes, agenticProfile)}
+          title="Download Remediation Action Plan (.md)"
+        >
+          <FileText className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+          <span>Action Plan (.md)</span>
+        </Button>
+      )}
+      {primaryExport === 'sarif' && (
+        <Button
+          type="button"
+          variant={findings.length > 0 ? 'default' : 'outline'}
+          size="sm"
+          disabled={findings.length === 0}
+          onClick={() => exportFindingsToSarif(filteredFindings, triageNotes, agenticProfile)}
+          title="Download GitHub / ADO SARIF 2.1.0 (.sarif)"
+        >
+          <FileCode2 className="h-3.5 w-3.5" />
+          <span>SARIF 2.1.0</span>
+        </Button>
+      )}
+      {primaryExport === 'executive-pdf' && (
+        <Button
+          type="button"
+          variant={findings.length > 0 ? 'default' : 'outline'}
+          size="sm"
+          disabled={isExportingPdf}
+          onClick={() => void onExportExecutivePdf()}
+          title="Download comprehensive Executive Security Report (.pdf)"
+        >
+          {isExportingPdf ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <FileDown className="h-3.5 w-3.5" />
+          )}
+          <span>{isExportingPdf ? 'Generating PDF...' : 'Executive PDF'}</span>
+        </Button>
+      )}
 
       <div className="relative" ref={exportMenuRef}>
         <Button
@@ -107,23 +141,26 @@ export function WorkbenchExportMenu({
             <div className="px-3 py-1 text-[11px] font-medium text-muted-foreground">
               Executive &amp; Leadership Reports
             </div>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setExportMenuOpen(false);
-                void onExportExecutivePdf();
-              }}
-              className="w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-start gap-2.5 cursor-pointer"
-            >
-              <FileDown className="h-3.5 w-3.5 mt-0.5 text-blue-600 dark:text-blue-400 shrink-0" />
-              <div>
-                <div className="font-medium text-foreground">Executive Report (.pdf)</div>
-                <div className="text-[11px] text-muted-foreground">
-                  Posture grade, team SLA rollup, OWASP &amp; radar
+            {primaryExport !== 'executive-pdf' && (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={isExportingPdf}
+                onClick={() => {
+                  setExportMenuOpen(false);
+                  void onExportExecutivePdf();
+                }}
+                className="w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <FileDown className="h-3.5 w-3.5 mt-0.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                <div>
+                  <div className="font-medium text-foreground">Executive Report (.pdf)</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Posture grade, team SLA rollup, OWASP &amp; radar
+                  </div>
                 </div>
-              </div>
-            </button>
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"
@@ -146,40 +183,42 @@ export function WorkbenchExportMenu({
             <div className="px-3 py-1 text-[11px] font-medium text-muted-foreground">
               CI/CD, JFrog &amp; Compliance Standards
             </div>
-            <button
-              type="button"
-              role="menuitem"
-              disabled={findings.length === 0}
-              onClick={() => {
-                setExportMenuOpen(false);
-                exportFindingsToSarif(filteredFindings, triageNotes, agenticProfile);
-              }}
-              className="w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <FileCode2 className="h-3.5 w-3.5 mt-0.5 text-violet-600 dark:text-violet-400 shrink-0" />
-              <div>
-                <div className="font-medium text-foreground">
-                  GitHub / ADO SARIF 2.1.0 (.sarif)
+            {primaryExport !== 'sarif' && (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={findings.length === 0}
+                onClick={() => {
+                  setExportMenuOpen(false);
+                  exportFindingsToSarif(filteredFindings, triageNotes, agenticProfile);
+                }}
+                className="w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <FileCode2 className="h-3.5 w-3.5 mt-0.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                <div>
+                  <div className="font-medium text-foreground">
+                    GitHub / ADO SARIF 2.1.0 (.sarif)
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Direct upload to GitHub Code Scanning &amp; ADO
+                  </div>
                 </div>
-                <div className="text-[11px] text-muted-foreground">
-                  Direct upload to GitHub Code Scanning &amp; ADO
-                </div>
-              </div>
-            </button>
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"
               disabled={packages.length === 0 && findings.length === 0}
               onClick={() => {
                 setExportMenuOpen(false);
-                exportCycloneDxSbomVex(packages, filteredFindings, triageNotes);
+                exportCycloneDxSbomVex(packages, filteredFindings, triageNotes, agenticProfile);
               }}
               className="w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <Package className="h-3.5 w-3.5 mt-0.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <div>
                 <div className="font-medium text-foreground">
-                  CycloneDX 1.5 SBOM + VEX (.cdx.json)
+                  CycloneDX 1.6 AI-BOM + VEX (.cdx.json)
                 </div>
                 <div className="text-[11px] text-muted-foreground">
                   JFrog Xray &amp; OWASP Dependency-Track format
@@ -191,24 +230,26 @@ export function WorkbenchExportMenu({
             <div className="px-3 py-1 text-[11px] font-medium text-muted-foreground">
               Engineering &amp; Spreadsheet Exports
             </div>
-            <button
-              type="button"
-              role="menuitem"
-              disabled={findings.length === 0}
-              onClick={() => {
-                setExportMenuOpen(false);
-                exportActionPlanToMarkdown(filteredFindings, triageNotes, agenticProfile);
-              }}
-              className="w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <FileText className="h-3.5 w-3.5 mt-0.5 text-muted-foreground shrink-0" />
-              <div>
-                <div className="font-medium text-foreground">Remediation Action Plan (.md)</div>
-                <div className="text-[11px] text-muted-foreground">
-                  Copy-ready Jira / PR checklist with code diffs
+            {primaryExport !== 'action-plan' && (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={findings.length === 0}
+                onClick={() => {
+                  setExportMenuOpen(false);
+                  exportActionPlanToMarkdown(filteredFindings, triageNotes, agenticProfile);
+                }}
+                className="w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <FileText className="h-3.5 w-3.5 mt-0.5 text-muted-foreground shrink-0" />
+                <div>
+                  <div className="font-medium text-foreground">Remediation Action Plan (.md)</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Copy-ready Jira / PR checklist with code diffs
+                  </div>
                 </div>
-              </div>
-            </button>
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"

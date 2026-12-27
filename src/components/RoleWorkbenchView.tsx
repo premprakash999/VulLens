@@ -10,6 +10,7 @@ import {
   Radar,
   RefreshCw,
   ShieldCheck,
+  Wrench,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import { AgenticProfilePanel } from '@/src/components/workbench/AgenticProfilePanel';
@@ -157,7 +158,14 @@ export function RoleWorkbenchView({
   const [lifecycleFilter, setLifecycleFilter] = useState('ALL');
   const [kevOnly, setKevOnly] = useState(false);
   const [quickFilter, setQuickFilter] = useState<
-    'NONE' | 'CODE_GUIDES' | 'BLOCKERS' | 'HAS_DUE_DATE' | 'VIT_OR_DRIFT' | 'OVERDUE' | 'QUICK_WINS'
+    | 'NONE'
+    | 'CODE_GUIDES'
+    | 'BLOCKERS'
+    | 'HAS_DUE_DATE'
+    | 'VIT_OR_DRIFT'
+    | 'OVERDUE'
+    | 'QUICK_WINS'
+    | 'UNTRIAGED'
   >('NONE');
   const [includeDevDeps, setIncludeDevDeps] = useState(userRole !== 'po');
   const [ciFilter, setCiFilter] = useState('ALL');
@@ -246,6 +254,10 @@ export function RoleWorkbenchView({
         f.fixEffort !== 'CI Rebuild'
       ) {
         return false;
+      }
+      if (quickFilter === 'UNTRIAGED') {
+        const st = triageNotes[f.id]?.status;
+        if (st && st !== 'OPEN') return false;
       }
       if (ciFilter !== 'ALL' && f.vitRecord?.configurationItem !== ciFilter) return false;
       if (groupFilter !== 'ALL' && f.vitRecord?.assignmentGroup !== groupFilter) return false;
@@ -600,10 +612,10 @@ export function RoleWorkbenchView({
           value: `${kpiStats.triageProgressPct}%`,
           sub: `${kpiStats.triagedCount} of ${kpiStats.totalFindings} assigned or resolved`,
           tone: 'text-foreground',
-          active: quickFilter === 'BLOCKERS',
+          active: quickFilter === 'UNTRIAGED',
           onClick: () => {
             resetRepoFilters();
-            setQuickFilter('BLOCKERS');
+            setQuickFilter('UNTRIAGED');
           },
         },
       ];
@@ -756,15 +768,26 @@ export function RoleWorkbenchView({
             </Button>
           )}
           {findings.length > 0 && userRole === 'dev' && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onNavigateScreen('advisor')}
-            >
-              <Package className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Library Advisor</span>
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant={repoView === 'fixplan' ? 'secondary' : 'default'}
+                size="sm"
+                onClick={() => setRepoView('fixplan')}
+              >
+                <Wrench className="h-3.5 w-3.5" />
+                <span>Fix Plan</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onNavigateScreen('advisor')}
+              >
+                <Package className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Library Advisor</span>
+              </Button>
+            </>
           )}
           {findings.length > 0 && userRole === 'seceng' && (
             <Button
@@ -777,36 +800,9 @@ export function RoleWorkbenchView({
               <span>Threat Radar</span>
             </Button>
           )}
-          {findings.length > 0 && userRole === 'po' && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                resetRepoFilters();
-                setQuickFilter('BLOCKERS');
-              }}
-            >
-              <Briefcase className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
-              <span>Focus Release Blockers</span>
-            </Button>
-          )}
-          {findings.length > 0 && userRole === 'architect' && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                resetRepoFilters();
-                setLifecycleFilter('BASE_IMAGE_RISK');
-              }}
-            >
-              <Layers className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Base Image Risks</span>
-            </Button>
-          )}
 
           <WorkbenchExportMenu
+            userRole={userRole}
             findings={findings}
             filteredFindings={filteredFindings}
             packages={packages}
@@ -870,6 +866,22 @@ export function RoleWorkbenchView({
         scanHistory={scanHistory}
         packageCount={packages.length}
         packages={packages}
+        onSelectFinding={onSelectDetail}
+        onFilterBySeverity={(sev) => {
+          resetRepoFilters();
+          if (sev === 'BLOCKERS') {
+            setQuickFilter('BLOCKERS');
+          } else {
+            setSeverityFilter(sev);
+          }
+          setRepoView('findings');
+        }}
+        onFilterByEcosystem={(eco) => {
+          resetRepoFilters();
+          setPivotFilter({ dimension: 'ecosystem', value: eco });
+          setRepoView('findings');
+        }}
+        onOpenFixPlan={() => setRepoView('fixplan')}
       />
 
       <AgenticProfilePanel
@@ -903,7 +915,7 @@ export function RoleWorkbenchView({
       {pivotFilter && (
         <div className="rounded-lg border border-blue-200 dark:border-blue-500/35 bg-blue-50/70 dark:bg-blue-950/25 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="text-foreground">
-            <span className="text-muted-foreground">Active Manager Pivot · </span>
+            <span className="text-muted-foreground">Active Pivot · </span>
             <span className="font-medium capitalize">
               {pivotFilter.dimension === 'repo'
                 ? 'Repository / Source'

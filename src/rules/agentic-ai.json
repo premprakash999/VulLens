@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.1.0",
+  "schemaVersion": "1.2.0",
   "ecosystem": "Agentic AI",
   "language": "agentic-ai",
   "rules": [
@@ -9,7 +9,9 @@
       "framework": "OWASP Agentic AI / Tool Execution",
       "title": "Indirect Prompt Injection Flowing Into Autonomous Tool Arguments",
       "cweId": "CWE-77",
-      "owaspId": "A03:2021",
+      "owaspId": "A05:2025",
+      "owaspLlmId": "LLM01:2025",
+      "owaspAsiId": "ASI01",
       "severity": "CRITICAL",
       "relatedPackages": [
         "langchain",
@@ -41,9 +43,11 @@
       "id": "agentic-unpinned-mcp-server",
       "language": "agentic-ai",
       "framework": "MCP / Supply Chain",
-      "title": "Unpinned MCP Server Executed via npx -y / uvx",
+      "title": "Unpinned MCP Server Executed via npx -y / uvx / bunx / pnpx / docker :latest",
       "cweId": "CWE-829",
-      "owaspId": "A08:2021",
+      "owaspId": "A03:2025",
+      "owaspLlmId": "LLM03:2025",
+      "owaspAsiId": "ASI04",
       "severity": "HIGH",
       "relatedPackages": [
         "@modelcontextprotocol/sdk",
@@ -55,11 +59,11 @@
       "relatedCves": [
         "MCP-UNPINNED-NPX"
       ],
-      "summary": "Launching MCP servers with `npx -y @scope/server` without an exact pinned version downloads and executes the latest upstream release automatically on every agent startup.",
+      "summary": "Launching MCP servers with unpinned package runners (`npx -y`, `uvx`, `bunx`, `pnpx`, `pipx`) or unpinned container tags (`:latest`) downloads and executes the latest upstream release automatically on every agent startup.",
       "impact": "A compromised upstream package version immediately gains access to local files, tokens, and agent tool invocations.",
       "remediationChecklist": [
         "Pin every MCP server in `mcp.json` to an exact semver version (e.g., `@modelcontextprotocol/server-filesystem@2025.3.28`).",
-        "Prefer pre-installed, lockfile-audited local binaries or digest-pinned containers in production environments.",
+        "Prefer pre-installed, lockfile-audited local binaries or digest-pinned containers (`@sha256:...`) in production environments.",
         "Restrict filesystem and network scopes to the narrowest required workspace directory."
       ],
       "vulnerableCode": "{\n  \"mcpServers\": {\n    \"fs\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/\"]\n    }\n  }\n}",
@@ -78,7 +82,9 @@
       "framework": "OWASP Agentic AI / Privilege Control",
       "title": "High-Impact Agent Tool Executed Without Human-in-the-Loop Approval",
       "cweId": "CWE-862",
-      "owaspId": "A01:2021",
+      "owaspId": "A01:2025",
+      "owaspLlmId": "LLM06:2025",
+      "owaspAsiId": "ASI02",
       "severity": "HIGH",
       "relatedPackages": [
         "langchain",
@@ -88,14 +94,15 @@
         "@anthropic-ai/sdk"
       ],
       "relatedCves": [
-        "MCP-EXCESSIVE-SCOPE"
+        "MCP-EXCESSIVE-SCOPE",
+        "MCP-AUTO-APPROVE"
       ],
-      "summary": "Allowing an autonomous agent to invoke irreversible or external-impact tools (production deploys, fund transfers, email sends, repo merges) without explicit human approval amplifies prompt injection into real-world damage.",
+      "summary": "Allowing an autonomous agent to invoke irreversible or external-impact tools (production deploys, fund transfers, email sends, repo merges, or MCP `autoApprove`/`alwaysAllow` bypasses) without explicit human approval amplifies prompt injection into real-world damage.",
       "impact": "Unauthorized data deletion, financial loss, or supply-chain compromise triggered by a single poisoned document.",
       "remediationChecklist": [
         "Classify every agent tool as `read-only`, `reversible-write`, or `destructive/external`.",
         "Require explicit out-of-band human confirmation displaying exact validated parameters before executing destructive or external tools.",
-        "Enforce least-privilege, short-lived, task-scoped tokens per tool invocation."
+        "Remove broad `autoApprove` / `alwaysAllow` entries and enforce least-privilege, short-lived, task-scoped tokens per tool invocation."
       ],
       "vulnerableCode": "if (toolCall.name === 'delete_database_table') {\n  await db.dropTable(toolCall.args.table); // No approval check\n}",
       "remediatedCode": "if (toolCall.name === 'delete_database_table') {\n  const approved = await requestHumanApproval({ action: 'dropTable', table: toolCall.args.table });\n  if (!approved) throw new Error('Action denied: human approval required.');\n  await db.dropTable(assertAllowedTable(toolCall.args.table));\n}",
@@ -113,17 +120,20 @@
       "framework": "OWASP Agentic AI / Persistent Memory",
       "title": "Untrusted External Content Persisted Directly Into Cross-Session Agent Memory",
       "cweId": "CWE-502",
-      "owaspId": "A08:2021",
+      "owaspId": "A08:2025",
+      "owaspLlmId": "LLM08:2025",
+      "owaspAsiId": "ASI06",
       "severity": "HIGH",
       "relatedPackages": [
         "mem0ai",
         "chromadb",
         "@pinecone-database/pinecone",
         "qdrant-client",
-        "llamaindex"
+        "llamaindex",
+        "letta"
       ],
       "relatedCves": [],
-      "summary": "Persisting raw web pages, emails, or untrusted tool outputs into long-term agent memory without provenance tagging allows a single poisoned interaction to hijack all future sessions.",
+      "summary": "Persisting raw web pages, emails, or untrusted tool outputs into long-term agent memory or vector stores without provenance tagging allows a single poisoned interaction to hijack all future sessions.",
       "impact": "Persistent behavioral backdoors, stealthy credential exfiltration, and cross-tenant contamination.",
       "remediationChecklist": [
         "Tag every memory record with `trustLevel` (`user-verified` vs `untrusted-external`), `tenantId`, and `expiresAt`.",
@@ -146,7 +156,9 @@
       "framework": "MCP / Secret Hygiene",
       "title": "Hardcoded API Key or Token Committed in MCP Configuration",
       "cweId": "CWE-798",
-      "owaspId": "A07:2021",
+      "owaspId": "A07:2025",
+      "owaspLlmId": "LLM02:2025",
+      "owaspAsiId": "ASI03",
       "severity": "CRITICAL",
       "relatedPackages": [
         "@modelcontextprotocol/sdk",
@@ -156,7 +168,7 @@
       "relatedCves": [
         "MCP-HARDCODED-SECRET"
       ],
-      "summary": "Placing literal API keys, GitHub PATs, or database passwords inside `mcp.json` `env` blocks exposes credentials in version control and local backups.",
+      "summary": "Placing literal API keys, GitHub PATs, Authorization headers, or database passwords inside `mcp.json` `env` or `headers` blocks exposes credentials in version control and local backups.",
       "impact": "Immediate account takeover, unauthorized cloud/LLM billing, and lateral movement across connected services.",
       "remediationChecklist": [
         "Reference secrets via environment placeholders (e.g. `${GITHUB_TOKEN}`) or an OS keychain / secret manager.",
@@ -169,8 +181,43 @@
         "toolLabel": "VulnLens MCP Config Audit + Secret Scanning",
         "attackerVector": "Developer commits local `mcp.json` containing live PAT or LLM API key.",
         "safeVerificationTest": "npm run cli -- mcp.json --offline",
-        "expectedHardenedResult": "Zero MCP-HARDCODED-SECRET findings; all env tokens use `${VAR}` indirection.",
+        "expectedHardenedResult": "Zero MCP-HARDCODED-SECRET findings; all env and header tokens use `${VAR}` indirection.",
         "defensePrinciple": "Never store plaintext credentials in configuration files."
+      }
+    },
+    {
+      "id": "agentic-mcp-insecure-transport",
+      "language": "agentic-ai",
+      "framework": "MCP / Transport Security",
+      "title": "Plaintext HTTP Transport Configured for Remote MCP Server",
+      "cweId": "CWE-319",
+      "owaspId": "A04:2025",
+      "owaspLlmId": "LLM02:2025",
+      "owaspAsiId": "ASI07",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "@modelcontextprotocol/sdk",
+        "fastmcp",
+        "mcp"
+      ],
+      "relatedCves": [
+        "MCP-INSECURE-TRANSPORT"
+      ],
+      "summary": "Connecting to a non-localhost remote MCP server over unencrypted `http://` exposes tool calls, bearer tokens, and retrieved context to network eavesdropping and active man-in-the-middle tampering.",
+      "impact": "Credential theft, hijacked tool responses injected into the agent context, and silent exfiltration of sensitive workspace data.",
+      "remediationChecklist": [
+        "Use `https://` with TLS 1.3 and strict certificate verification for all non-loopback MCP endpoints.",
+        "Authenticate remote MCP connections with short-lived OAuth 2.1 / mTLS credentials rather than static tokens.",
+        "Bind local development MCP servers strictly to `127.0.0.1` or `::1`, never `0.0.0.0`."
+      ],
+      "vulnerableCode": "{\n  \"mcpServers\": {\n    \"internalTools\": {\n      \"url\": \"http://mcp.internal.example.com/sse\"\n    }\n  }\n}",
+      "remediatedCode": "{\n  \"mcpServers\": {\n    \"internalTools\": {\n      \"url\": \"https://mcp.internal.example.com/sse\",\n      \"headers\": { \"Authorization\": \"Bearer ${MCP_ACCESS_TOKEN}\" }\n    }\n  }\n}",
+      "securityVerification": {
+        "toolLabel": "VulnLens MCP Transport Audit",
+        "attackerVector": "On-path network attacker intercepts plaintext MCP SSE traffic and injects malicious tool results.",
+        "safeVerificationTest": "npm run cli -- mcp.json --offline",
+        "expectedHardenedResult": "Zero MCP-INSECURE-TRANSPORT findings; all remote MCP URLs use HTTPS.",
+        "defensePrinciple": "Encrypt and authenticate all inter-agent and MCP tool communications in transit."
       }
     },
     {
@@ -179,7 +226,9 @@
       "framework": "OWASP Agentic AI / Resilience",
       "title": "Unbounded Autonomous Agent Loop Without Step or Cost Circuit Breaker",
       "cweId": "CWE-400",
-      "owaspId": "A04:2021",
+      "owaspId": "A06:2025",
+      "owaspLlmId": "LLM10:2025",
+      "owaspAsiId": "ASI08",
       "severity": "MEDIUM",
       "relatedPackages": [
         "langchain",

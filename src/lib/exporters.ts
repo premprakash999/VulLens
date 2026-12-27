@@ -1,3 +1,4 @@
+import { agenticRoleOf, detectAgenticComponents } from '@/src/lib/agentic-detection';
 import { assessFinding, parseAivssVector } from '@/src/lib/aivss';
 import type {
   AgenticProfileSetting,
@@ -207,7 +208,7 @@ export function buildIssueMarkdownForFinding(
     `| **EPSS Exploit Probability** | ${escapeMarkdownCell(epssStr)} |`,
     `| **Ecosystem** | ${escapeMarkdownCell(item.ecosystem)} |`,
     `| **CISA KEV** | ${item.kevEntry ? `YES — Due ${escapeMarkdownCell(item.kevEntry.dueDate)} (Ransomware: ${escapeMarkdownCell(item.kevEntry.knownRansomwareCampaignUse)})` : 'No'} |`,
-    `| **OWASP Top 10 / ASVS** | ${escapeMarkdownCell(item.owaspCategory)} (${escapeMarkdownCell(item.owaspName)}) · ${escapeMarkdownCell(item.owaspAsvs || 'ASVS V14.2')} |`,
+    `| **OWASP Top 10 / ASVS** | ${escapeMarkdownCell(item.owaspCategory)} (${escapeMarkdownCell(item.owaspName)}) · ${escapeMarkdownCell(item.owaspAsvs || 'ASVS 5.0 V15.1')} |`,
     `| **CWE** | ${escapeMarkdownCell(item.cweIds.join(', '))} |`,
     `| **Target Patched Version** | \`${escapeMarkdownCell(fixed)}\` |`,
   ];
@@ -344,7 +345,7 @@ export function exportActionPlanToMarkdown(
       );
     }
     lines.push(
-      `- **OWASP / ASVS / CWE:** ${escapeMarkdownCell(f.owaspCategory)} (${escapeMarkdownCell(f.owaspName)}) · ${escapeMarkdownCell(f.owaspAsvs || 'ASVS V14.2')} · ${escapeMarkdownCell(f.cweIds.join(', '))}`
+      `- **OWASP / ASVS / CWE:** ${escapeMarkdownCell(f.owaspCategory)} (${escapeMarkdownCell(f.owaspName)}) · ${escapeMarkdownCell(f.owaspAsvs || 'ASVS 5.0 V15.1')} · ${escapeMarkdownCell(f.cweIds.join(', '))}`
     );
     if (f.kevEntry) {
       lines.push(
@@ -654,14 +655,21 @@ export function cycloneDxRating(f: Pick<CorrelatedFinding, 'cvssScore' | 'cvssVe
 }
 
 /**
- * Builds a standards-compliant CycloneDX 1.5 SBOM + VEX document payload
+ * Builds a standards-compliant CycloneDX 1.6 SBOM + VEX + AI-BOM document payload
  * compatible with JFrog Xray, OWASP Dependency-Track, and enterprise compliance pipelines.
  */
 export function buildCycloneDxSbomVexPayload(
   packages: ParsedPackage[],
   findings: CorrelatedFinding[],
-  triageNotes: Record<string, TriageNote>
+  triageNotes: Record<string, TriageNote>,
+  agenticProfile?: AgenticProfileSetting | null
 ): Record<string, unknown> {
+  const parsedAgentic = resolveAgenticProfile(agenticProfile);
+  const aiDetection = detectAgenticComponents(packages);
+  const detectedAiSet = new Set(
+    aiDetection.components.map((c) => `${c.ecosystem}:${c.name.trim().toLowerCase()}`)
+  );
+
   const purlType = (eco: ParsedPackage['ecosystem']): string => {
     switch (eco) {
       case 'Maven':
@@ -710,6 +718,8 @@ export function buildCycloneDxSbomVexPayload(
 
   const components = packages.map((p) => {
     const purl = makePurl(p.ecosystem, p.name, p.version);
+    const aiRole = agenticRoleOf(p.ecosystem, p.name);
+    const isAi = Boolean(aiRole) || detectedAiSet.has(`${p.ecosystem}:${p.name.trim().toLowerCase()}`);
     return {
       type: p.ecosystem === 'Docker' ? 'container' : 'library',
       'bom-ref': purl,
@@ -720,6 +730,12 @@ export function buildCycloneDxSbomVexPayload(
       properties: [
         { name: 'vulnlens:sourceFile', value: p.sourceFile },
         { name: 'vulnlens:ecosystem', value: p.ecosystem },
+        ...(isAi
+          ? [
+              { name: 'vulnlens:aiComponent', value: 'true' },
+              ...(aiRole ? [{ name: 'vulnlens:aiRole', value: aiRole }] : []),
+            ]
+          : []),
       ],
     };
   });
@@ -727,10 +743,21 @@ export function buildCycloneDxSbomVexPayload(
   const vulnerabilities = findings.map((f) => {
     const note = triageNotes[f.id];
     const purl = makePurl(f.ecosystem, f.packageName, f.manifestVersion || f.artifactVersion || 'detected');
+    const aivss = parsedAgentic ? assessFinding(f, parsedAgentic) : null;
+    const ratings: Array<Record<string, unknown>> = [cycloneDxRating(f)];
+    if (aivss) {
+      ratings.push({
+        source: { name: 'OWASP AIVSS v1.0', url: 'https://aivss.owasp.org/' },
+        score: Number(aivss.aivss.toFixed(1)),
+        severity: aivss.band.toLowerCase(),
+        method: 'other',
+        vector: aivss.agenticVector,
+      });
+    }
     return {
       id: f.cveId || f.advisoryId,
       source: { name: f.advisorySource },
-      ratings: [cycloneDxRating(f)],
+      ratings,
       cwes: f.cweIds
         .map((c) => Number.parseInt(c.replace(/[^0-9]/g, ''), 10))
         .filter((n) => Number.isFinite(n)),
@@ -750,13 +777,23 @@ export function buildCycloneDxSbomVexPayload(
             .filter(Boolean)
             .join(' · '),
       },
+      ...(aivss
+        ? {
+            properties: [
+              { name: 'vulnlens:aivss:score', value: aivss.aivss.toFixed(1) },
+              { name: 'vulnlens:aivss:effectClass', value: aivss.effectClass },
+              { name: 'vulnlens:aivss:asi', value: aivss.asi },
+              { name: 'vulnlens:aivss:vector', value: aivss.agenticVector },
+            ],
+          }
+        : {}),
       affects: [{ ref: purl }],
     };
   });
 
   return {
     bomFormat: 'CycloneDX',
-    specVersion: '1.5',
+    specVersion: '1.6',
     version: 1,
     metadata: {
       timestamp: new Date().toISOString(),
@@ -776,16 +813,17 @@ export function buildCycloneDxSbomVexPayload(
 }
 
 /**
- * Exports a standards-compliant CycloneDX 1.5 SBOM + VEX document (.cdx.json)
+ * Exports a standards-compliant CycloneDX 1.6 SBOM + VEX + AI-BOM document (.cdx.json)
  * compatible with JFrog Xray, OWASP Dependency-Track, and enterprise compliance pipelines.
  */
 export function exportCycloneDxSbomVex(
   packages: ParsedPackage[],
   findings: CorrelatedFinding[],
-  triageNotes: Record<string, TriageNote>
+  triageNotes: Record<string, TriageNote>,
+  agenticProfile?: AgenticProfileSetting | null
 ): void {
   const dateStamp = new Date().toISOString().slice(0, 10);
-  const cdx = buildCycloneDxSbomVexPayload(packages, findings, triageNotes);
+  const cdx = buildCycloneDxSbomVexPayload(packages, findings, triageNotes, agenticProfile);
 
   triggerDownload(
     JSON.stringify(cdx, null, 2),

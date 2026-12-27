@@ -89,7 +89,7 @@ export default function App() {
             onChangeScreen={ws.setActiveScreen}
             onChangeRole={(role) => {
               ws.setUserRole(role);
-              if (ws.activeScreen !== 'repo') {
+              if (ws.activeScreen === 'home') {
                 ws.setActiveScreen('repo');
               }
             }}
@@ -301,6 +301,7 @@ export default function App() {
             {selectedDetail && (
               <FindingDetailDrawer
                 finding={selectedDetail}
+                userRole={ws.userRole}
                 triageNote={ws.triageNotes[selectedDetail.id]}
                 allFindings={ws.findings}
                 packages={ws.packages}

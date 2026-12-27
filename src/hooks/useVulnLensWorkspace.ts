@@ -32,7 +32,12 @@ import {
 import { parseAgenticProfileSetting } from '@/src/lib/agentic-detection';
 import { parseCisaKevJson } from '@/src/lib/parsers';
 import { DEFAULT_POLICY, parsePolicyConfig } from '@/src/lib/policy-engine';
-import { generateSafeId, sanitizeErrorMessage, sanitizeImportedWorkspace } from '@/src/lib/sanitize';
+import {
+  generateSafeId,
+  resolveImportedNetworkMode,
+  sanitizeErrorMessage,
+  sanitizeImportedWorkspace,
+} from '@/src/lib/sanitize';
 import { syncGlobalThreatRadar } from '@/src/lib/threat-radar';
 import { initRustWasmEngine } from '@/src/lib/wasm-bridge';
 import {
@@ -805,46 +810,57 @@ export function useVulnLensWorkspace() {
     vitRecords,
   ]);
 
-  const handleImportWorkspace = useCallback(async (content: string) => {
-    try {
-      const parsed = sanitizeImportedWorkspace(content);
-      const nextMode: NetworkMode =
-        parsed.networkMode === 'AIR_GAPPED' ? 'AIR_GAPPED' : 'LIVE_OSV';
-      setNetworkMode(nextMode);
-      setNetworkModeGuard(nextMode);
-      if (parsed.userRole) setUserRole(parsed.userRole);
-      if (parsed.themeMode) setThemeMode(parsed.themeMode);
-      if (parsed.alertCvssThreshold !== undefined) {
-        setAlertCvssThreshold(parsed.alertCvssThreshold);
+  const handleImportWorkspace = useCallback(
+    async (content: string) => {
+      try {
+        const parsed = sanitizeImportedWorkspace(content);
+        const { nextMode, preservedAirGap } = resolveImportedNetworkMode(
+          networkMode,
+          parsed.networkMode
+        );
+        if (nextMode === 'AIR_GAPPED') {
+          githubAbortRef.current?.abort();
+        }
+        setNetworkMode(nextMode);
+        setNetworkModeGuard(nextMode);
+        if (parsed.userRole) setUserRole(parsed.userRole);
+        if (parsed.themeMode) setThemeMode(parsed.themeMode);
+        if (parsed.alertCvssThreshold !== undefined) {
+          setAlertCvssThreshold(parsed.alertCvssThreshold);
+        }
+        if (parsed.intelligenceSource) setIntelligenceSource(parsed.intelligenceSource);
+        if (parsed.refreshIntervalMinutes !== undefined) {
+          setRefreshIntervalMinutes(parsed.refreshIntervalMinutes);
+        }
+        if (parsed.customProfiles) setCustomProfiles(parsed.customProfiles);
+        if (parsed.activeProfileId) setActiveProfileId(parsed.activeProfileId);
+        if (parsed.policyConfig) setPolicyConfig(parsed.policyConfig);
+        if (parsed.agenticProfile !== undefined) setAgenticProfile(parsed.agenticProfile);
+        parsedBundleCacheRef.current.clear();
+        setDocuments(parsed.documents || []);
+        setPackages(parsed.packages || []);
+        setVitRecords(parsed.vitRecords || []);
+        setArtifactRecords(parsed.artifactRecords || []);
+        setFindings(parsed.findings || []);
+        setTriageNotes(parsed.triageNotes || {});
+        setCustomKevCatalog(parsed.customKevCatalog || null);
+        setActiveScreen('repo');
+        const baseSummary = `Imported workspace (${(parsed.documents || []).length} sources, ${(parsed.findings || []).length} findings) into IndexedDB.`;
+        setBannerMessage({
+          tone: preservedAirGap ? 'warning' : 'success',
+          text: preservedAirGap
+            ? `${baseSummary} Strict Air-Gapped Mode preserved (imported workspace requested Live Mode).`
+            : baseSummary,
+        });
+      } catch (err) {
+        setBannerMessage({
+          tone: 'warning',
+          text: err instanceof Error ? err.message : 'Failed to import workspace JSON.',
+        });
       }
-      if (parsed.intelligenceSource) setIntelligenceSource(parsed.intelligenceSource);
-      if (parsed.refreshIntervalMinutes !== undefined) {
-        setRefreshIntervalMinutes(parsed.refreshIntervalMinutes);
-      }
-      if (parsed.customProfiles) setCustomProfiles(parsed.customProfiles);
-      if (parsed.activeProfileId) setActiveProfileId(parsed.activeProfileId);
-      if (parsed.policyConfig) setPolicyConfig(parsed.policyConfig);
-      if (parsed.agenticProfile !== undefined) setAgenticProfile(parsed.agenticProfile);
-      parsedBundleCacheRef.current.clear();
-      setDocuments(parsed.documents || []);
-      setPackages(parsed.packages || []);
-      setVitRecords(parsed.vitRecords || []);
-      setArtifactRecords(parsed.artifactRecords || []);
-      setFindings(parsed.findings || []);
-      setTriageNotes(parsed.triageNotes || {});
-      setCustomKevCatalog(parsed.customKevCatalog || null);
-      setActiveScreen('repo');
-      setBannerMessage({
-        tone: 'success',
-        text: `Imported workspace (${(parsed.documents || []).length} sources, ${(parsed.findings || []).length} findings) into IndexedDB.`,
-      });
-    } catch (err) {
-      setBannerMessage({
-        tone: 'warning',
-        text: err instanceof Error ? err.message : 'Failed to import workspace JSON.',
-      });
-    }
-  }, []);
+    },
+    [networkMode]
+  );
 
   const handleConfirmWipe = useCallback(async () => {
     correlationAbortRef.current?.abort();

@@ -416,75 +416,88 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
           )}
         </div>
 
-        {showAdvancedFilters && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-3 border-t border-border">
-            <Select value={ciFilter} onValueChange={onChangeCiFilter}>
-              <SelectTrigger aria-label="Filter by ServiceNow CI">
-                <SelectValue placeholder="ServiceNow CI" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Config Items (CI)</SelectItem>
-                {uniqueCis.map((ci) => (
-                  <SelectItem key={ci} value={ci}>
-                    {ci}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        {showAdvancedFilters && (() => {
+          const hasServiceNowFilters =
+            uniqueCis.length > 0 || uniqueGroups.length > 0 || uniqueStates.length > 0;
+          return (
+            <div
+              className={cn(
+                'grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-border',
+                hasServiceNowFilters && 'lg:grid-cols-5'
+              )}
+            >
+              {hasServiceNowFilters && (
+                <>
+                  <Select value={ciFilter} onValueChange={onChangeCiFilter}>
+                    <SelectTrigger aria-label="Filter by ServiceNow CI">
+                      <SelectValue placeholder="ServiceNow CI" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">All Config Items (CI)</SelectItem>
+                      {uniqueCis.map((ci) => (
+                        <SelectItem key={ci} value={ci}>
+                          {ci}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
 
-            <Select value={groupFilter} onValueChange={onChangeGroupFilter}>
-              <SelectTrigger aria-label="Filter by assignment group">
-                <SelectValue placeholder="Assignment Group" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Assignment Groups</SelectItem>
-                {uniqueGroups.map((grp) => (
-                  <SelectItem key={grp} value={grp}>
-                    {grp}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                  <Select value={groupFilter} onValueChange={onChangeGroupFilter}>
+                    <SelectTrigger aria-label="Filter by assignment group">
+                      <SelectValue placeholder="Assignment Group" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">All Assignment Groups</SelectItem>
+                      {uniqueGroups.map((grp) => (
+                        <SelectItem key={grp} value={grp}>
+                          {grp}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
 
-            <Select value={stateFilter} onValueChange={onChangeStateFilter}>
-              <SelectTrigger aria-label="Filter by VIT state">
-                <SelectValue placeholder="VIT State" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All VIT States</SelectItem>
-                {uniqueStates.map((st) => (
-                  <SelectItem key={st} value={st}>
-                    {st}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                  <Select value={stateFilter} onValueChange={onChangeStateFilter}>
+                    <SelectTrigger aria-label="Filter by VIT state">
+                      <SelectValue placeholder="VIT State" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">All VIT States</SelectItem>
+                      {uniqueStates.map((st) => (
+                        <SelectItem key={st} value={st}>
+                          {st}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </>
+              )}
 
-            <Select value={owaspFilter} onValueChange={onChangeOwaspFilter}>
-              <SelectTrigger aria-label="Filter by OWASP category">
-                <SelectValue placeholder="OWASP Top 10" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All OWASP Categories</SelectItem>
-                {uniqueOwasp.map((cat) => (
-                  <SelectItem key={cat} value={cat}>
-                    {cat}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <Select value={owaspFilter} onValueChange={onChangeOwaspFilter}>
+                <SelectTrigger aria-label="Filter by OWASP category">
+                  <SelectValue placeholder="OWASP Top 10" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All OWASP Categories</SelectItem>
+                  {uniqueOwasp.map((cat) => (
+                    <SelectItem key={cat} value={cat}>
+                      {cat}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-            <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-border bg-muted/30 text-xs text-foreground cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeDevDeps}
-                onChange={(e) => onChangeIncludeDevDeps(e.target.checked)}
-                className="rounded border-input accent-blue-600"
-              />
-              <span>Show devDependencies</span>
-            </label>
-          </div>
-        )}
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-border bg-muted/30 text-xs text-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeDevDeps}
+                  onChange={(e) => onChangeIncludeDevDeps(e.target.checked)}
+                  className="rounded border-input accent-blue-600"
+                />
+                <span>Show devDependencies</span>
+              </label>
+            </div>
+          );
+        })()}
       </div>
 
       {onBulkSaveTriageNotes && selectedIds.size > 0 && (

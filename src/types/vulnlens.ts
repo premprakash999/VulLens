@@ -350,6 +350,8 @@ export interface SecureCodingRule {
   title: string;
   cweId: string;
   owaspId: string;
+  owaspLlmId?: string;
+  owaspAsiId?: string;
   severity: Severity;
   relatedPackages: string[];
   relatedCves: string[];
@@ -386,6 +388,9 @@ export interface PolicyConfig {
   readonly blockOnSlaOverdue: boolean;
   readonly blockOnUnpinnedActions: boolean;
   readonly blockOnEolBaseImages: boolean;
+  readonly blockOnMcpSecrets?: boolean;
+  readonly blockOnUnpinnedMcp?: boolean;
+  readonly blockOnInsecureMcpTransport?: boolean;
   readonly ignoreDevDependencies: boolean;
   readonly respectValidWaivers: boolean;
 }
@@ -398,6 +403,7 @@ export interface PolicyViolation {
     | 'SLA_OVERDUE'
     | 'UNPINNED_ACTION'
     | 'EOL_BASE_IMAGE'
+    | 'MCP_SECURITY'
     | 'EXPIRED_WAIVER';
   readonly findingId: string;
   readonly cveId: string;

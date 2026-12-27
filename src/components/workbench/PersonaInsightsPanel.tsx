@@ -48,6 +48,10 @@ interface Props {
   readonly packageCount?: number;
   /** Parsed inventory, so the planner can tell folders, package managers and indirect dependencies apart. */
   readonly packages?: readonly ParsedPackage[];
+  readonly onSelectFinding?: (finding: CorrelatedFinding) => void;
+  readonly onFilterBySeverity?: (sev: string) => void;
+  readonly onFilterByEcosystem?: (eco: string) => void;
+  readonly onOpenFixPlan?: () => void;
 }
 
 const MAX_POLICY_FILE_BYTES = 64 * 1024;
@@ -87,10 +91,19 @@ export function PersonaInsightsPanel({
   scanHistory = [],
   packageCount = 0,
   packages,
+  onSelectFinding,
+  onFilterBySeverity,
+  onFilterByEcosystem,
+  onOpenFixPlan,
 }: Props) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [policyError, setPolicyError] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const findingById = useMemo(
+    () => new Map(findings.map((f) => [f.id, f])),
+    [findings]
+  );
 
   const plan = useMemo(
     () => (role === 'po' ? buildUpgradePlan(findings, { packages, triageNotes }) : []),
@@ -172,7 +185,12 @@ export function PersonaInsightsPanel({
             <h3 className="text-sm font-semibold flex items-center gap-1.5">
               <Wrench className="h-4 w-4" /> Sprint Backlog Candidates
             </h3>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {onOpenFixPlan && (
+                <Button size="sm" variant="default" onClick={onOpenFixPlan}>
+                  <Wrench className="h-3.5 w-3.5 mr-1" /> Open Full Fix Plan
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"
@@ -378,11 +396,27 @@ export function PersonaInsightsPanel({
             aria-label="Policy violations"
             className="space-y-1 max-h-40 overflow-y-auto text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
           >
-            {policy.violations.slice(0, 10).map((v) => (
-              <li key={`${v.rule}-${v.findingId}`}>
-                <span className="font-mono">{v.cveId}</span> {v.packageName} — {v.reason}
-              </li>
-            ))}
+            {policy.violations.slice(0, 10).map((v) => {
+              const matchedFinding = findingById.get(v.findingId);
+              return (
+                <li key={`${v.rule}-${v.findingId}`}>
+                  {onSelectFinding && matchedFinding ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectFinding(matchedFinding)}
+                      className="w-full text-left rounded px-1.5 py-1 hover:bg-muted/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="font-mono font-medium text-foreground">{v.cveId}</span>{' '}
+                      {v.packageName} — {v.reason}
+                    </button>
+                  ) : (
+                    <span>
+                      <span className="font-mono">{v.cveId}</span> {v.packageName} — {v.reason}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
             {policy.violations.length === 0 && <li>No policy violations.</li>}
           </ul>
         </div>
@@ -467,10 +501,38 @@ export function PersonaInsightsPanel({
         <div className={card}>
           <h3 className="text-sm font-semibold">Risk Quadrant (CVSS × EPSS/KEV)</h3>
           <div className="grid grid-cols-2 gap-2 text-center text-xs">
-            <div className="rounded border border-red-500/40 p-2"><div className="text-xl font-semibold">{quadrant.urgent}</div>Fix now</div>
-            <div className="rounded border border-amber-500/40 p-2"><div className="text-xl font-semibold">{quadrant.scheduled}</div>Schedule</div>
-            <div className="rounded border border-blue-500/40 p-2"><div className="text-xl font-semibold">{quadrant.watch}</div>Watch</div>
-            <div className="rounded border border-border p-2"><div className="text-xl font-semibold">{quadrant.low}</div>Backlog</div>
+            <button
+              type="button"
+              onClick={() => onFilterBySeverity?.('BLOCKERS')}
+              className="rounded border border-red-500/40 p-2 hover:bg-red-500/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="text-xl font-semibold tabular-nums">{quadrant.urgent}</div>
+              <div>Fix now</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onFilterBySeverity?.('HIGH')}
+              className="rounded border border-amber-500/40 p-2 hover:bg-amber-500/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="text-xl font-semibold tabular-nums">{quadrant.scheduled}</div>
+              <div>Schedule</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onFilterBySeverity?.('MEDIUM')}
+              className="rounded border border-blue-500/40 p-2 hover:bg-blue-500/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="text-xl font-semibold tabular-nums">{quadrant.watch}</div>
+              <div>Watch</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onFilterBySeverity?.('LOW')}
+              className="rounded border border-border p-2 hover:bg-muted/60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="text-xl font-semibold tabular-nums">{quadrant.low}</div>
+              <div>Backlog</div>
+            </button>
           </div>
         </div>
       )}
@@ -480,7 +542,16 @@ export function PersonaInsightsPanel({
           <h3 className="text-sm font-semibold">Estate Posture by Ecosystem</h3>
           <ul className="space-y-1 text-xs">
             {ecoCounts.map(([eco, n]) => (
-              <li key={eco} className="flex justify-between"><span>{eco}</span><span className="tabular-nums">{n}</span></li>
+              <li key={eco}>
+                <button
+                  type="button"
+                  onClick={() => onFilterByEcosystem?.(eco)}
+                  className="w-full flex items-center justify-between rounded px-2 py-1 hover:bg-muted/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span>{eco}</span>
+                  <span className="font-mono tabular-nums text-muted-foreground">{n}</span>
+                </button>
+              </li>
             ))}
           </ul>
         </div>

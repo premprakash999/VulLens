@@ -27,20 +27,32 @@ export const SECURE_CODING_RULES: SecureCodingRule[] = [
 ];
 
 const OWASP_ASVS_MAP: Record<string, string> = {
-  'A01:2021': 'ASVS V4.1 / V12.3 (Access Control & File Containment)',
-  'A02:2021': 'ASVS V3.5 / V6.2 (Token Verification & Cryptography)',
-  'A03:2021': 'ASVS V5.3 (Output Encoding & Injection Prevention)',
-  'A04:2021': 'ASVS V1.1 / V11.1 (Secure Architecture & DoS Bounds)',
-  'A05:2021': 'ASVS V14.1 / V14.4 (Build, Deploy & HTTP Hardening)',
-  'A06:2021': 'ASVS V14.2 (Dependency & Component Governance)',
-  'A07:2021': 'ASVS V2.1 / V3.2 (Authentication & Session Integrity)',
-  'A08:2021': 'ASVS V5.5 (Deserialization & Artifact Integrity)',
-  'A09:2021': 'ASVS V7.1 (Log Content & Injection Prevention)',
-  'A10:2021': 'ASVS V12.6 (SSRF Defense & Egress Allowlisting)',
+  // OWASP Top 10:2025 -> OWASP ASVS 5.0
+  'A01:2025': 'ASVS 5.0 V8.1 / V5.2 / V1.3 (Authorization, File Containment & SSRF Defense)',
+  'A02:2025': 'ASVS 5.0 V13.1 / V13.4 (Configuration & HTTP Hardening)',
+  'A03:2025': 'ASVS 5.0 V15.1 / V15.2 (Component & Supply Chain Governance)',
+  'A04:2025': 'ASVS 5.0 V11.1 / V12.1 (Cryptography & Secure Communication)',
+  'A05:2025': 'ASVS 5.0 V1.2 / V2.1 (Output Encoding, Validation & Injection Prevention)',
+  'A06:2025': 'ASVS 5.0 V15.2 / V2.2 (Secure Architecture & Business Logic Bounds)',
+  'A07:2025': 'ASVS 5.0 V6.1 / V7.1 / V9.1 (Authentication, Sessions & Token Integrity)',
+  'A08:2025': 'ASVS 5.0 V15.2 / V1.5 (Deserialization & Artifact Integrity)',
+  'A09:2025': 'ASVS 5.0 V16.1 / V16.3 (Security Logging & Injection Prevention)',
+  'A10:2025': 'ASVS 5.0 V16.5 (Error Handling & Fail-Closed Controls)',
+  // Backward-compatible legacy OWASP Top 10:2021 keys mapped to ASVS 5.0
+  'A01:2021': 'ASVS 5.0 V8.1 / V5.2 (Authorization & File Containment)',
+  'A02:2021': 'ASVS 5.0 V11.1 / V12.1 (Cryptography & Secure Communication)',
+  'A03:2021': 'ASVS 5.0 V1.2 / V2.1 (Output Encoding & Injection Prevention)',
+  'A04:2021': 'ASVS 5.0 V15.2 / V2.2 (Secure Architecture & DoS Bounds)',
+  'A05:2021': 'ASVS 5.0 V13.1 / V13.4 (Configuration & HTTP Hardening)',
+  'A06:2021': 'ASVS 5.0 V15.1 / V15.2 (Component & Supply Chain Governance)',
+  'A07:2021': 'ASVS 5.0 V6.1 / V7.1 (Authentication & Session Integrity)',
+  'A08:2021': 'ASVS 5.0 V15.2 / V1.5 (Deserialization & Artifact Integrity)',
+  'A09:2021': 'ASVS 5.0 V16.1 / V16.3 (Security Logging & Injection Prevention)',
+  'A10:2021': 'ASVS 5.0 V1.3 / V12.1 (SSRF Defense & Egress Allowlisting)',
 };
 
 export function mapOwaspToAsvs(owaspId: string): string {
-  return OWASP_ASVS_MAP[owaspId] || 'ASVS V14.2 (Dependency Governance)';
+  return OWASP_ASVS_MAP[owaspId] || 'ASVS 5.0 V15.1 (Component & Supply Chain Governance)';
 }
 
 export function mapCweToOwasp(cweIds: string[]): {
@@ -60,9 +72,9 @@ export function mapCweToOwasp(cweIds: string[]): {
     }
   }
   return {
-    owaspCategory: 'A06:2021',
-    owaspName: 'Vulnerable Components',
-    owaspAsvs: mapOwaspToAsvs('A06:2021'),
+    owaspCategory: 'A03:2025',
+    owaspName: 'Software Supply Chain Failures',
+    owaspAsvs: mapOwaspToAsvs('A03:2025'),
   };
 }
 

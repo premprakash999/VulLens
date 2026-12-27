@@ -34,7 +34,8 @@ test.describe('Lazy PDF export', () => {
     expect(pdfChunkRequests, 'PDF library must not load before it is needed').toEqual([]);
 
     const downloadPromise = page.waitForEvent('download', { timeout: 30_000 });
-    await page.getByRole('button', { name: /Executive PDF/i }).first().click();
+    await page.getByRole('button', { name: /^Export$/i }).click();
+    await page.getByRole('menuitem', { name: /Executive Report \(\.pdf\)/i }).click();
     const download = await downloadPromise;
 
     expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
