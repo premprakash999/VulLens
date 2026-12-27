@@ -88,7 +88,7 @@ test('vulnlens-cli emits valid SARIF 2.1.0 and Markdown summary when invoked fro
   const sarif = JSON.parse(fs.readFileSync(path.join(consumerDir, 'results.sarif'), 'utf8'));
   assert.equal(sarif.version, '2.1.0');
   assert.equal(sarif.runs[0].tool.driver.name, 'VulnLens');
-  assert.equal(sarif.runs[0].tool.driver.version, '2.1.0');
+  assert.equal(sarif.runs[0].tool.driver.version, '2.2.0');
   assert.ok(
     sarif.runs[0].results.some((r) => r.ruleId === 'CVE-2021-23337'),
     'Expected SARIF output to include CVE-2021-23337 for lodash 4.17.20'

@@ -3,6 +3,20 @@
 All notable changes to **VulnLens** are documented here following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Tagged releases (`vX.Y.Z`) automatically publish a self-contained offline bundle, CycloneDX SBOM, `THIRD_PARTY_NOTICES.md`, hardened GHCR container image, and signed GitHub build-provenance attestations (`gh attestation verify vulnlens-offline-bundle.tgz -R stackguard-gman/VulLens`).
 
+## [2.2.0] — 2026-12-26
+
+### Added & Aligned (OWASP 2025/2026 & AI/MCP)
+- **OWASP Top 10:2025, ASVS 5.0 & Dual LLM/Agentic Taxonomies** (`src/rules/owasp-cwe-map.json`, `src/rules/agentic-ai.json`, `src/lib/aivss.ts`): Migrated CWE mappings to OWASP Top 10:2025 and ASVS 5.0, added `owaspLlmId` (`LLM01:2025`–`LLM10:2025`) & `owaspAsiId` (`ASI01`–`ASI10`) on secure coding rules, added dynamic AIVSS ASI category derivation (`ASI02`/`ASI03`/`ASI04`/`ASI07`/`ASI09`), and added the `MCP-INSECURE-TRANSPORT` rule.
+- **Hardened MCP Detection, Auditing & Policy Gates** (`src/lib/parsers/detect.ts`, `src/lib/parsers/mcp-config.ts`, `src/lib/policy-engine.ts`): Auto-detects VS Code `"servers"` MCP configs; audits `docker run` risks, unpinned `bunx`/`pnpx`/`pipx`/`deno run -A`, shell wrappers, hardcoded secrets in HTTP `headers` (redacted), and `autoApprove`/`alwaysAllow` HITL bypasses (`MCP-AUTO-APPROVE`); adds optional `blockOnMcpSecrets`, `blockOnUnpinnedMcp`, and `blockOnInsecureMcpTransport` policy gates.
+- **2026 AI Package Coverage & CycloneDX 1.6 AI-BOM** (`src/data/agentic-packages.ts`, `src/lib/exporters.ts`): Added Rust (`rig-core`, `rmcp`, `async-openai`, `qdrant-client`) and 12 2025–2026 agentic/A2A/vector SDKs; upgraded CycloneDX export from `1.5` to **`1.6`** with AI-BOM component tags and AIVSS ratings.
+
+### Improved (Persona UX Simplification)
+- **Streamlined Developer → Security Engineer Workflows**: Compact single-line opt-in `AgenticProfilePanel` when 0 AI packages are detected, sleeker `AlertSummaryBar`, 1-click `Fix Plan` CTA for Developers, role-aware primary export button (`dev`: Action Plan `.md`, `seceng`: SARIF 2.1.0, `manager`/`po`/`architect`: Executive PDF) with zero duplicate dropdown item, developer-first `FindingDetailDrawer` layout, auto-hidden empty ServiceNow filter dropdowns, and clickable SecEng/Architect insight drilldowns.
+
+### Security Hardening
+- **Air-Gap Import Preservation**: `sanitizeImportedWorkspace` fails closed to `AIR_GAPPED`, and active Air-Gapped sessions are never silently downgraded to `LIVE_OSV` on workspace import.
+- **Defense-in-Depth**: Repeated `Content-Security-Policy` in Nginx `/assets/` location, stripped `Authorization` on `Request` objects for non-`api.github.com` hosts, and enforced global `..`/`%2e` path-traversal rejection + HTTP method restrictions across all allowlisted feed hosts.
+
 ## [2.1.0] — 2026-12-26
 
 ### Added

@@ -89,13 +89,13 @@ test('evaluatePolicy flags AIVSS_THRESHOLD when agentic profile uplifts finding 
 
 test('buildSarifReportPayload embeds OWASP AIVSS v1.0 properties when profile is active', () => {
   const withoutProfile = buildSarifReportPayload([SAMPLE_FINDING], {});
-  assert.equal(withoutProfile.runs[0].tool.driver.version, '2.1.0');
+  assert.equal(withoutProfile.runs[0].tool.driver.version, '2.2.0');
   assert.equal(withoutProfile.runs[0].results[0].properties.aivssScore, undefined);
 
   const withProfile = buildSarifReportPayload([SAMPLE_FINDING], {}, A2_PROFILE);
   const result = withProfile.runs[0].results[0];
   const rule = withProfile.runs[0].tool.driver.rules[0];
-  assert.equal(withProfile.runs[0].tool.driver.version, '2.1.0');
+  assert.equal(withProfile.runs[0].tool.driver.version, '2.2.0');
   assert.ok(result.properties.aivssScore >= SAMPLE_FINDING.cvssScore);
   assert.equal(result.properties.aivssEffectClass, 'A2');
   assert.equal(result.properties.aivssVector, A2_PROFILE.vector);

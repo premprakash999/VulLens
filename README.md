@@ -62,7 +62,7 @@ Run the exact same 33-format parser, OSV/KEV/EPSS correlation, and policy-as-cod
 # Scan an entire repository tree against your policy gate (exits 1 on FAIL)
 npm run cli -- --root . --policy .vulnlens-policy.json --format md
 
-# Export SARIF v2.1.0, CycloneDX 1.5 VEX, JSON, or an actionable upgrade script
+# Export SARIF v2.1.0, CycloneDX 1.6 AI-BOM + VEX, JSON, or an actionable upgrade script
 npm run cli -- --root . --format sarif --out results.sarif
 npm run cli -- --root . --format vex --triage triage-notes.json --out bom-vex.cdx.json
 npm run cli -- --root . --format upgrade
@@ -85,7 +85,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-  - uses: stackguard-gman/VulLens@v2.1.0
+  - uses: stackguard-gman/VulLens@v2.2.0
     with:
       root: '.'
       policy: '.vulnlens-policy.json'
