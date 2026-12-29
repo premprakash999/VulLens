@@ -37,7 +37,7 @@ module.registerHooks({
       (specifier.startsWith('./') || specifier.startsWith('../')) &&
       context.parentURL?.startsWith('file://')
     ) {
-      const parentDir = path.dirname(new URL(context.parentURL).pathname);
+      const parentDir = path.dirname(fileURLToPath(context.parentURL));
       const target = path.resolve(parentDir, specifier);
       const resolvedUrl = resolveCandidateFile(target);
       if (resolvedUrl) {

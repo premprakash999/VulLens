@@ -31,28 +31,77 @@ export const ALLOWED_SPDX_LICENSES = new Set([
 ]);
 
 /**
- * Evaluates simple and compound SPDX expressions such as:
- *   "MIT", "(MIT AND Zlib)", "(MPL-2.0 OR Apache-2.0)", "MIT OR SEE LICENSE IN ..."
+ * Evaluates simple, nested, and compound SPDX expressions with proper operator precedence:
+ *   `(...)` > `AND` > `OR`
+ * Examples:
+ *   "MIT", "(MIT AND Zlib)", "(MPL-2.0 OR Apache-2.0)", "(MIT OR GPL-3.0) AND GPL-3.0" -> false
  */
 export function isLicenseAllowed(rawExpression, allowSet = ALLOWED_SPDX_LICENSES) {
   if (typeof rawExpression !== 'string') return false;
-  const trimmed = rawExpression.trim().replace(/^\(+|\)+$/g, '').trim();
+  const trimmed = rawExpression.trim();
   if (!trimmed) return false;
   if (allowSet.has(trimmed)) return true;
 
-  // Top-level OR: valid if at least one option is allowed
-  const orParts = trimmed.split(/\s+OR\s+/);
-  if (orParts.length > 1) {
-    return orParts.some((part) => isLicenseAllowed(part, allowSet));
-  }
+  // Tokenize parentheses, AND/OR operators, and license identifiers
+  const tokens = trimmed.match(/\(|\)|\bAND\b|\bOR\b|[^\s()]+/g);
+  if (!tokens || tokens.length === 0) return false;
 
-  // Top-level AND: valid only if every conjunct is allowed
-  const andParts = trimmed.split(/\s+AND\s+/);
-  if (andParts.length > 1) {
-    return andParts.every((part) => isLicenseAllowed(part, allowSet));
-  }
+  let pos = 0;
 
-  return allowSet.has(trimmed);
+  const parseOr = () => {
+    let left = parseAnd();
+    if (left === null) return null;
+    while (pos < tokens.length && tokens[pos] === 'OR') {
+      pos++;
+      const right = parseAnd();
+      if (right === null) return null;
+      left = left || right;
+    }
+    return left;
+  };
+
+  const parseAnd = () => {
+    let left = parsePrimary();
+    if (left === null) return null;
+    while (pos < tokens.length && tokens[pos] === 'AND') {
+      pos++;
+      const right = parsePrimary();
+      if (right === null) return null;
+      left = left && right;
+    }
+    return left;
+  };
+
+  const parsePrimary = () => {
+    if (pos >= tokens.length) return null;
+    const tok = tokens[pos];
+    if (tok === '(') {
+      pos++;
+      const inner = parseOr();
+      if (inner === null || tokens[pos] !== ')') return null;
+      pos++;
+      return inner;
+    }
+    if (tok === ')' || tok === 'AND' || tok === 'OR') return null;
+    // Consume multi-word non-SPDX phrases like "SEE LICENSE IN LICENSE.md" as a single atom
+    const parts = [tok];
+    pos++;
+    while (
+      pos < tokens.length &&
+      tokens[pos] !== ')' &&
+      tokens[pos] !== '(' &&
+      tokens[pos] !== 'AND' &&
+      tokens[pos] !== 'OR'
+    ) {
+      parts.push(tokens[pos]);
+      pos++;
+    }
+    const id = parts.join(' ');
+    return allowSet.has(id);
+  };
+
+  const result = parseOr();
+  return result === true && pos === tokens.length;
 }
 
 function normalizeLicenseField(raw) {
@@ -106,6 +155,15 @@ export function auditLockfileLicenses(lockObj, workspaceDir = process.cwd()) {
   return { entries, violations };
 }
 
+function escapeNoticeCell(value) {
+  return String(value ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/`/g, '\\`')
+    .trim();
+}
+
 export function renderThirdPartyNoticesMarkdown(entries) {
   const seen = new Map();
   for (const entry of entries) {
@@ -121,7 +179,9 @@ export function renderThirdPartyNoticesMarkdown(entries) {
     '| --- | --- | --- |',
   ];
   for (const entry of seen.values()) {
-    lines.push(`| \`${entry.name}\` | \`${entry.version}\` | \`${entry.license}\` |`);
+    lines.push(
+      `| \`${escapeNoticeCell(entry.name)}\` | \`${escapeNoticeCell(entry.version)}\` | \`${escapeNoticeCell(entry.license)}\` |`
+    );
   }
   lines.push('');
   return lines.join('\n');

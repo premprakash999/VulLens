@@ -500,3 +500,29 @@ export function explainEffectClass(p: AgenticProfile): string {
   }
   return `${cls} (${EFFECT_CLASS_LABELS[cls]}): ${reasons.join('; ')}.`;
 }
+
+/**
+ * Resolves a persisted AgenticProfileSetting (or raw vector string) into a validated AgenticProfile,
+ * returning null when absent or invalid.
+ */
+export function resolveAgenticProfile(
+  setting?: { readonly vector: string } | string | null
+): AgenticProfile | null {
+  if (!setting) return null;
+  const vector = typeof setting === 'string' ? setting : setting.vector;
+  if (!vector) return null;
+  const res = parseAivssVector(vector);
+  return res.ok ? res.profile : null;
+}
+
+/**
+ * Formats an AIVSS assessment score consistently as either `X.X` or a provisional `X.X–Y.Y` range.
+ */
+export function formatAivssScore(
+  assessment: Pick<AivssAssessment, 'provisional' | 'aivss' | 'aivssMin' | 'aivssMax'>,
+  rangeSeparator = '–'
+): string {
+  return assessment.provisional
+    ? `${assessment.aivssMin.toFixed(1)}${rangeSeparator}${assessment.aivssMax.toFixed(1)}`
+    : assessment.aivss.toFixed(1);
+}

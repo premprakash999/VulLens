@@ -2,14 +2,15 @@
 /**
  * VulnLens unified CLI / CI scanner.
  *
- * Runs the exact same TypeScript engine as the browser workbench (33 parsers, CVSS vector
- * scoring, OSV + CISA KEV correlation, FIRST.org EPSS, policy-as-code).
+ * Runs the exact same TypeScript engine as the browser workbench (34 parsers, CVSS v3/v4 vector
+ * scoring, OWASP AIVSS v1.0, OSV + CISA KEV correlation, FIRST.org EPSS, policy-as-code).
  *
  *   npm run cli -- [--root DIR | --repo owner/repo [--branch B] | FILE...]
  *                  [--threshold 8.0] [--policy policy.json] [--offline]
- *                  [--format md|json|sarif|vex|upgrade] [--out FILE]
- *                  [--out-workspace FILE] [--out-summary FILE] [--no-fail]
- *                  [--with-tests] [--shell bash|powershell]   (for --format upgrade)
+ *                  [--agentic-profile AIVSS:1.0/LC:I/CP:C/AP:C/RH:N/ES:W]
+ *                  [--format md|json|sarif|vex|csv|upgrade] [--out FILE]
+ *                  [--out-sarif FILE] [--out-workspace FILE] [--out-summary FILE]
+ *                  [--no-fail] [--with-tests] [--shell bash|powershell]
  *
  * Private repos: export GITHUB_PAT (never pass tokens as flags). Tokens are only sent to api.github.com.
  * Exit codes: 0 pass/warn, 1 policy FAIL, 2 usage or parse error.
@@ -17,25 +18,54 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { assessFinding, formatAivssScore, parseAivssVector, resolveAgenticProfile } from '@/src/lib/aivss';
 import { correlateWorkspaceFindings } from '@/src/lib/correlation-engine';
 import { parseSingleDocument } from '@/src/lib/document-service';
 import { hydrateFindingsWithLiveEpss } from '@/src/lib/epss-client';
 import {
   buildCycloneDxSbomVexPayload,
+  buildFindingsCsvString,
   buildSarifReportPayload,
   escapeMarkdownCell,
 } from '@/src/lib/exporters';
 import { isSupportedManifestPath, scanPublicGitHubRepo } from '@/src/lib/github-scanner';
+import { WORKSPACE_SCHEMA_VERSION } from '@/src/lib/indexeddb';
 import { setNetworkModeGuard } from '@/src/lib/network-guard';
 import { matchBundledAdvisories, packageKey, queryVulnerabilitiesForPackages } from '@/src/lib/osv-client';
 import { DEFAULT_POLICY, evaluatePolicy, parsePolicyConfig } from '@/src/lib/policy-engine';
-import { safeJsonParse, sanitizeTriageNotesMap } from '@/src/lib/sanitize';
-import { WORKSPACE_SCHEMA_VERSION } from '@/src/lib/indexeddb';
+import { MAX_LOCAL_FILE_BYTES, safeJsonParse, sanitizeTriageNotesMap } from '@/src/lib/sanitize';
 import { buildUpgradeCommands, buildUpgradePlan } from '@/src/lib/upgrade-planner';
 
 const argv = process.argv.slice(2);
+if (argv.includes('--help') || argv.includes('-h')) {
+  console.log(`VulnLens CLI — Zero-Backend Vulnerability & OWASP AIVSS v1.0 Scanner
+
+Usage:
+  npm run cli -- [--root DIR | --repo owner/repo [--branch B] | FILE...]
+                 [--threshold 8.0] [--policy policy.json] [--triage notes.json]
+                 [--agentic-profile AIVSS:1.0/LC:I/CP:C/AP:C/RH:N/ES:W]
+                 [--offline] [--format md|json|sarif|vex|csv|upgrade]
+                 [--out FILE] [--out-sarif FILE] [--out-summary FILE]
+                 [--out-workspace FILE] [--no-fail]
+                 [--with-tests] [--shell bash|powershell]
+
+Exit codes: 0 PASS/WARN, 1 Policy FAIL, 2 Usage or parse error.`);
+  process.exit(0);
+}
+
 const VALUE_FLAGS = new Set([
-  '--root', '--repo', '--branch', '--threshold', '--policy', '--triage', '--format', '--out', '--out-sarif', '--out-workspace', '--out-summary',
+  '--root',
+  '--repo',
+  '--branch',
+  '--threshold',
+  '--policy',
+  '--triage',
+  '--agentic-profile',
+  '--format',
+  '--out',
+  '--out-sarif',
+  '--out-workspace',
+  '--out-summary',
   '--shell',
 ]);
 const opt = (name, fallback = '') => {
@@ -44,7 +74,6 @@ const opt = (name, fallback = '') => {
 };
 const positional = argv.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.has(argv[i - 1]));
 
-const MAX_FILE_BYTES = 15 * 1024 * 1024;
 const MAX_FILES = 500;
 const SKIP_DIRS = new Set([
   'node_modules', '.git', 'dist', 'target', 'build', '.venv', 'rust-engine', 'vendor',
@@ -58,11 +87,34 @@ const PAT = (process.env.GITHUB_PAT || process.env.GH_TOKEN || '').trim();
 const rawThreshold = parseFloat(opt('--threshold', process.env.CVSS_THRESHOLD || ''));
 const THRESHOLD = Number.isFinite(rawThreshold) ? Math.min(10, Math.max(0, rawThreshold)) : null;
 
+function resolveCliAgenticProfile() {
+  const rawVector = opt('--agentic-profile', process.env.VULNLENS_AGENTIC_PROFILE || '').trim();
+  if (!rawVector) return null;
+  const parsed = parseAivssVector(rawVector);
+  if (!parsed.ok) {
+    throw new Error(`Invalid --agentic-profile vector "${rawVector}": ${parsed.error}`);
+  }
+  return { vector: rawVector, updatedAt: new Date().toISOString() };
+}
+
 function safeOutputPath(raw) {
   if (typeof raw !== 'string' || raw.includes('\0') || !raw.trim()) throw new Error('Invalid output path.');
   const resolved = path.resolve(CWD, raw);
   if (resolved !== CWD && !resolved.startsWith(CWD + path.sep)) {
     throw new Error(`Blocked output path outside workspace: ${raw}`);
+  }
+  // Verify the nearest existing ancestor is not a symlink escaping CWD
+  let ancestor = path.dirname(resolved);
+  while (ancestor && !fs.existsSync(ancestor)) {
+    const parent = path.dirname(ancestor);
+    if (parent === ancestor) break;
+    ancestor = parent;
+  }
+  if (fs.existsSync(ancestor)) {
+    const realAncestor = fs.realpathSync(ancestor);
+    if (realAncestor !== CWD && !realAncestor.startsWith(CWD + path.sep)) {
+      throw new Error(`Blocked output path via symlink outside workspace: ${raw}`);
+    }
   }
   return resolved;
 }
@@ -89,6 +141,9 @@ async function collectInputs() {
   const inputs = [];
   const repo = opt('--repo', process.env.VULNLENS_REPO || '');
   if (repo) {
+    if (OFFLINE) {
+      throw new Error('Cannot combine --repo with --offline (Air-Gap mode blocks remote GitHub fetches).');
+    }
     setNetworkModeGuard('LIVE_OSV');
     console.error(`[VulnLens] Fetching manifests from ${repo} (${PAT ? 'authenticated' : 'unauthenticated'})...`);
     const res = await scanPublicGitHubRepo(repo, undefined, AbortSignal.timeout(60_000), {
@@ -101,7 +156,7 @@ async function collectInputs() {
   if (positional.length > 0) {
     for (const f of positional) {
       const real = fs.realpathSync(path.resolve(f));
-      if (fs.statSync(real).size > MAX_FILE_BYTES) {
+      if (fs.statSync(real).size > MAX_LOCAL_FILE_BYTES) {
         console.error(`Skipping ${f}: exceeds 15 MB`);
         continue;
       }
@@ -111,7 +166,7 @@ async function collectInputs() {
   }
   ROOT = fs.realpathSync(path.resolve(CWD, opt('--root', '.')));
   for (const { rel, full } of walk(ROOT)) {
-    if (fs.statSync(full).size > MAX_FILE_BYTES) continue;
+    if (fs.statSync(full).size > MAX_LOCAL_FILE_BYTES) continue;
     inputs.push({ name: rel, content: fs.readFileSync(full, 'utf8') });
   }
   return { inputs, label: path.basename(ROOT) };
@@ -127,7 +182,29 @@ function loadTriageNotes(filePath) {
   return sanitizeTriageNotesMap(raw);
 }
 
+/** Strategy map for CLI output formats (all sharing the same evaluated context). */
+const OUTPUT_FORMATTERS = Object.freeze({
+  json: ({ result, findings, triageNotes, agenticProfile }) =>
+    JSON.stringify({ policy: result, findings, triageNotes, ...(agenticProfile ? { agenticProfile } : {}) }, null, 2),
+  sarif: ({ findings, triageNotes, agenticProfile }) =>
+    JSON.stringify(buildSarifReportPayload(findings, triageNotes, agenticProfile), null, 2),
+  vex: ({ packages, findings, triageNotes, agenticProfile }) =>
+    JSON.stringify(buildCycloneDxSbomVexPayload(packages, findings, triageNotes, agenticProfile), null, 2),
+  csv: ({ findings, triageNotes, agenticProfile }) =>
+    buildFindingsCsvString(findings, triageNotes, agenticProfile),
+  upgrade: ({ findings, packages, triageNotes }) => {
+    const shell = opt('--shell', 'bash') === 'powershell' ? 'powershell' : 'bash';
+    return buildUpgradeCommands(buildUpgradePlan(findings, { packages, triageNotes }), {
+      shell,
+      withTests: argv.includes('--with-tests'),
+    });
+  },
+  md: ({ result, findings, docCount, pkgCount, agenticProfile }) =>
+    renderSummary(result, findings, docCount, pkgCount, agenticProfile),
+});
+
 async function main() {
+  const agenticProfile = resolveCliAgenticProfile();
   const { inputs, label } = await collectInputs();
   if (inputs.length === 0) {
     console.error('No supported manifests found.');
@@ -188,35 +265,40 @@ async function main() {
     : DEFAULT_POLICY;
   if (THRESHOLD !== null) policy = { ...policy, maxCvssThreshold: THRESHOLD };
   const triageNotes = loadTriageNotes(opt('--triage'));
-  const result = evaluatePolicy(findings, triageNotes, policy);
+  const result = evaluatePolicy(findings, triageNotes, policy, undefined, agenticProfile);
 
   const format = opt('--format', 'md');
-  let output;
-  if (format === 'json') output = JSON.stringify({ policy: result, findings, triageNotes }, null, 2);
-  else if (format === 'sarif') output = JSON.stringify(buildSarifReportPayload(findings, triageNotes), null, 2);
-  else if (format === 'vex') output = JSON.stringify(buildCycloneDxSbomVexPayload(packages, findings, triageNotes), null, 2);
-  else if (format === 'upgrade') {
-    // --with-tests: upgrade, run the tests, and roll back each upgrade whose install or tests fail.
-    const shell = opt('--shell', 'bash') === 'powershell' ? 'powershell' : 'bash';
-    output = buildUpgradeCommands(buildUpgradePlan(findings, { packages, triageNotes }), {
-      shell,
-      withTests: argv.includes('--with-tests'),
-    });
+  const formatter = OUTPUT_FORMATTERS[format];
+  if (!formatter) {
+    throw new Error(`Unsupported --format "${format}". Expected one of: ${Object.keys(OUTPUT_FORMATTERS).join(', ')}.`);
   }
-  else output = renderSummary(result, findings, documents.length, packages.length);
+  const output = formatter({
+    result,
+    findings,
+    packages,
+    triageNotes,
+    agenticProfile,
+    docCount: documents.length,
+    pkgCount: packages.length,
+  });
 
   const out = opt('--out');
   if (out) fs.writeFileSync(safeOutputPath(out), output + '\n');
   else console.log(output);
 
   const outSummary = opt('--out-summary');
-  if (outSummary) fs.writeFileSync(safeOutputPath(outSummary), renderSummary(result, findings, documents.length, packages.length) + '\n');
+  if (outSummary) {
+    fs.writeFileSync(
+      safeOutputPath(outSummary),
+      renderSummary(result, findings, documents.length, packages.length, agenticProfile) + '\n'
+    );
+  }
 
   const outSarif = opt('--out-sarif');
   if (outSarif) {
     fs.writeFileSync(
       safeOutputPath(outSarif),
-      JSON.stringify(buildSarifReportPayload(findings, triageNotes), null, 2) + '\n'
+      JSON.stringify(buildSarifReportPayload(findings, triageNotes, agenticProfile), null, 2) + '\n'
     );
   }
 
@@ -229,6 +311,7 @@ async function main() {
       networkMode: mode,
       alertCvssThreshold: policy.maxCvssThreshold,
       policyConfig: policy,
+      ...(agenticProfile ? { agenticProfile } : {}),
       documents,
       packages,
       vitRecords: vits,
@@ -243,7 +326,8 @@ async function main() {
   if (result.status === 'FAIL' && !NO_FAIL) process.exit(1);
 }
 
-function renderSummary(result, findings, docCount, pkgCount) {
+function renderSummary(result, findings, docCount, pkgCount, agenticProfile) {
+  const parsedAgentic = resolveAgenticProfile(agenticProfile);
   const gate = result.status === 'FAIL' ? `BREACHED (${result.violations.length} violation(s))` : result.status === 'WARN' ? 'PASSED with warnings' : 'PASSED';
   return [
     '## VulnLens Security Report',
@@ -251,13 +335,19 @@ function renderSummary(result, findings, docCount, pkgCount) {
     `- **Manifests scanned:** ${docCount} (${pkgCount} packages)`,
     `- **Findings:** ${findings.length}`,
     `- **Policy gate (${escapeMarkdownCell(result.policyName)}):** ${gate}`,
+    ...(parsedAgentic && agenticProfile
+      ? [`- **OWASP AIVSS v1.0 Profile:** \`${escapeMarkdownCell(agenticProfile.vector)}\``]
+      : []),
     '',
     '| Severity | CVSS | EPSS | CVE | Package | Current → Fixed | Source |',
     '| --- | --- | --- | --- | --- | --- | --- |',
-    ...findings.slice(0, 200).map(
-      (f) =>
-        `| **${escapeMarkdownCell(f.severity)}** | ${f.cvssScore.toFixed(1)} | ${typeof f.epssScore === 'number' ? `${(f.epssScore * 100).toFixed(1)}%${f.epssSource === 'FIRST_LIVE' ? '' : '~'}` : 'n/a'} | \`${escapeMarkdownCell(f.cveId)}\` | \`${escapeMarkdownCell(f.packageName)}\` | \`${escapeMarkdownCell(f.manifestVersion || f.artifactVersion || '')}\` → \`${escapeMarkdownCell(f.fixedVersion || 'verify')}\` | \`${escapeMarkdownCell(f.manifestSource || f.artifactSource || '')}\` |`
-    ),
+    ...findings.slice(0, 200).map((f) => {
+      const aivss = parsedAgentic ? assessFinding(f, parsedAgentic) : null;
+      const cvssCell = aivss
+        ? `${f.cvssScore.toFixed(1)} (AIVSS ${formatAivssScore(aivss)} [${aivss.effectClass}])`
+        : f.cvssScore.toFixed(1);
+      return `| **${escapeMarkdownCell(f.severity)}** | ${cvssCell} | ${typeof f.epssScore === 'number' ? `${(f.epssScore * 100).toFixed(1)}%${f.epssSource === 'FIRST_LIVE' ? '' : '~'}` : 'n/a'} | \`${escapeMarkdownCell(f.cveId)}\` | \`${escapeMarkdownCell(f.packageName)}\` | \`${escapeMarkdownCell(f.manifestVersion || f.artifactVersion || '')}\` → \`${escapeMarkdownCell(f.fixedVersion || 'verify')}\` | \`${escapeMarkdownCell(f.manifestSource || f.artifactSource || '')}\` |`;
+    }),
     '',
     ...result.violations.slice(0, 50).map((v) => `- [${v.rule}] ${escapeMarkdownCell(v.cveId)} ${escapeMarkdownCell(v.packageName)}: ${escapeMarkdownCell(v.reason)}`),
     '',

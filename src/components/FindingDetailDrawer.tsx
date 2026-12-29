@@ -41,8 +41,10 @@ import {
   assessFinding,
   EFFECT_CLASS_LABELS,
   explainEffectClass,
-  parseAivssVector,
+  formatAivssScore,
+  resolveAgenticProfile,
 } from '@/src/lib/aivss';
+import { LIFECYCLE_META, SEVERITY_TEXT } from '@/src/lib/finding-display';
 import type {
   AgenticProfileSetting,
   CorrelatedFinding,
@@ -70,35 +72,6 @@ interface FindingDetailDrawerProps {
   /** Active OWASP AIVSS v1.0 agentic profile, when configured for this repo. */
   agenticProfile?: AgenticProfileSetting | null;
 }
-
-const LIFECYCLE_META: Record<
-  CorrelatedFinding['lifecycleState'],
-  { label: string; colorClass: string }
-> = {
-  PREDICTED_EARLY: {
-    label: 'Predicted Early (Pre-VIT)',
-    colorClass: 'text-amber-700 dark:text-amber-400',
-  },
-  ACTIVE_VIT: {
-    label: 'Active ServiceNow VIT',
-    colorClass: 'text-rose-700 dark:text-rose-400',
-  },
-  BUILD_DRIFT: {
-    label: 'Build Drift Detected',
-    colorClass: 'text-violet-700 dark:text-violet-400',
-  },
-  BASE_IMAGE_RISK: {
-    label: 'Container Base Image Risk',
-    colorClass: 'text-blue-700 dark:text-blue-400',
-  },
-};
-
-const SEVERITY_TEXT: Record<CorrelatedFinding['severity'], string> = {
-  CRITICAL: 'text-rose-700 dark:text-rose-400',
-  HIGH: 'text-amber-700 dark:text-amber-400',
-  MEDIUM: 'text-blue-700 dark:text-blue-400',
-  LOW: 'text-muted-foreground',
-};
 
 function isCorrelatedFinding(
   item: CorrelatedFinding | RadarVulnerability
@@ -152,11 +125,7 @@ export function FindingDetailDrawer({
     return findStepForFinding(steps, finding.id);
   }, [finding, allFindings, packages]);
 
-  const parsedAgentic = useMemo(() => {
-    if (!agenticProfile) return null;
-    const res = parseAivssVector(agenticProfile.vector);
-    return res.ok ? res.profile : null;
-  }, [agenticProfile]);
+  const parsedAgentic = useMemo(() => resolveAgenticProfile(agenticProfile), [agenticProfile]);
 
   const aivssAssessment = useMemo(() => {
     if (!parsedAgentic || !finding || !isCorrelatedFinding(finding)) return null;
@@ -301,11 +270,7 @@ export function FindingDetailDrawer({
               <>
                 <span>·</span>
                 <span className="font-mono tabular-nums font-medium text-violet-700 dark:text-violet-300">
-                  AIVSS{' '}
-                  {aivssAssessment.provisional
-                    ? `${aivssAssessment.aivssMin.toFixed(1)}–${aivssAssessment.aivssMax.toFixed(1)}`
-                    : aivssAssessment.aivss.toFixed(1)}{' '}
-                  [{aivssAssessment.effectClass}]
+                  AIVSS {formatAivssScore(aivssAssessment)} [{aivssAssessment.effectClass}]
                 </span>
               </>
             )}
@@ -528,9 +493,7 @@ export function FindingDetailDrawer({
                 </div>
                 <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
                   <span className="text-lg font-semibold text-violet-900 dark:text-violet-100">
-                    {aivssAssessment.provisional
-                      ? `${aivssAssessment.aivssMin.toFixed(1)}–${aivssAssessment.aivssMax.toFixed(1)}`
-                      : aivssAssessment.aivss.toFixed(1)}
+                    {formatAivssScore(aivssAssessment)}
                   </span>
                   <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
                     {aivssAssessment.band}

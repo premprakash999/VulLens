@@ -1,4 +1,4 @@
-import { assessFinding, parseAivssVector } from '@/src/lib/aivss';
+import { assessFinding, formatAivssScore, resolveAgenticProfile } from '@/src/lib/aivss';
 import type {
   AgenticProfileSetting,
   CorrelatedFinding,
@@ -82,8 +82,7 @@ export function evaluatePolicy(
   let waived = 0;
   let expired = 0;
   let evaluated = 0;
-  const parsedResult = agenticProfile ? parseAivssVector(agenticProfile.vector) : null;
-  const parsedAgentic = parsedResult?.ok ? parsedResult.profile : null;
+  const parsedAgentic = resolveAgenticProfile(agenticProfile);
 
   for (const f of findings) {
     if (policy.ignoreDevDependencies && f.scope === 'dev') continue;
@@ -120,9 +119,7 @@ export function evaluatePolicy(
     ) {
       const aivss = assessFinding(f, parsedAgentic);
       if (aivss.aivss >= policy.maxAivssThreshold) {
-        const rangeNote = aivss.provisional
-          ? ` (provisional ${aivss.aivssMin.toFixed(1)}–${aivss.aivssMax.toFixed(1)})`
-          : '';
+        const rangeNote = aivss.provisional ? ` (provisional ${formatAivssScore(aivss)})` : '';
         add(
           'AIVSS_THRESHOLD',
           `AIVSS ${aivss.aivss.toFixed(1)} ≥ ${policy.maxAivssThreshold} [${aivss.effectClass}${rangeNote}]`

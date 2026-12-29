@@ -31,13 +31,17 @@ import {
   TRIAGE_STATUS_OPTIONS,
   VEX_JUSTIFICATION_OPTIONS,
 } from '@/src/lib/triage';
-import { assessFinding, parseAivssVector, type AivssAssessment } from '@/src/lib/aivss';
+import {
+  assessFinding,
+  formatAivssScore,
+  resolveAgenticProfile,
+  type AivssAssessment,
+} from '@/src/lib/aivss';
+import { LIFECYCLE_META, SEVERITY_TEXT } from '@/src/lib/finding-display';
 import { cn } from '@/src/lib/utils';
 import type {
   AgenticProfileSetting,
   CorrelatedFinding,
-  LifecycleState,
-  Severity,
   TriageNote,
   TriageStatus,
   UserRole,
@@ -84,20 +88,6 @@ interface RepoFindingsTableProps {
   readonly onGoToUpload: () => void;
   readonly onBulkSaveTriageNotes?: (notes: readonly TriageNote[]) => void;
 }
-
-const SEVERITY_TEXT: Readonly<Record<Severity, string>> = {
-  CRITICAL: 'text-rose-700 dark:text-rose-400',
-  HIGH: 'text-amber-700 dark:text-amber-400',
-  MEDIUM: 'text-blue-700 dark:text-blue-400',
-  LOW: 'text-muted-foreground',
-};
-
-const LIFECYCLE_LABEL: Readonly<Record<LifecycleState, { short: string; colorClass: string }>> = {
-  PREDICTED_EARLY: { short: 'Predicted Early', colorClass: 'text-amber-700 dark:text-amber-400' },
-  ACTIVE_VIT: { short: 'Active VIT', colorClass: 'text-rose-700 dark:text-rose-400' },
-  BUILD_DRIFT: { short: 'Build Drift', colorClass: 'text-violet-700 dark:text-violet-400' },
-  BASE_IMAGE_RISK: { short: 'Base Image', colorClass: 'text-blue-700 dark:text-blue-400' },
-};
 
 function getBusinessImpactText(f: CorrelatedFinding): string {
   if (f.kevEntry) {
@@ -164,11 +154,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
   const [bulkWaiverDate, setBulkWaiverDate] = useState('');
   const [bulkNote, setBulkNote] = useState('');
 
-  const parsedAgentic = useMemo(() => {
-    if (!agenticProfile) return null;
-    const res = parseAivssVector(agenticProfile.vector);
-    return res.ok ? res.profile : null;
-  }, [agenticProfile]);
+  const parsedAgentic = useMemo(() => resolveAgenticProfile(agenticProfile), [agenticProfile]);
 
   const aivssById = useMemo(() => {
     const map = new Map<string, AivssAssessment>();
@@ -754,7 +740,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
               ) : (
                 pagedFindings.map((f) => {
                   const note = triageNotes[f.id];
-                  const lc = LIFECYCLE_LABEL[f.lifecycleState];
+                  const lc = LIFECYCLE_META[f.lifecycleState];
                   const epssPct = (
                     (f.epssScore ??
                       (f.kevEntry ? 0.94 : f.severity === 'CRITICAL' ? 0.65 : 0.25)) * 100
@@ -847,10 +833,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
                               className="mt-0.5 font-mono tabular-nums text-[11px] font-medium text-violet-700 dark:text-violet-300"
                               title={`OWASP AIVSS v1.0 (${aivss.band}) · ${aivss.asi}${aivss.approximate ? ' · approximate' : ''}`}
                             >
-                              AIVSS{' '}
-                              {aivss.provisional
-                                ? `${aivss.aivssMin.toFixed(1)}–${aivss.aivssMax.toFixed(1)}`
-                                : aivss.aivss.toFixed(1)}{' '}
+                              AIVSS {formatAivssScore(aivss)}{' '}
                               <span className="text-[10px] opacity-80">[{aivss.effectClass}]</span>
                             </div>
                           );

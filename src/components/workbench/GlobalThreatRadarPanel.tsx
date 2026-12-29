@@ -31,6 +31,7 @@ import {
 } from '@/src/components/ui/select';
 import { TablePagination } from '@/src/components/ui/table-pagination';
 import { CountdownLabel } from '@/src/components/ui/countdown-label';
+import { SEVERITY_TEXT } from '@/src/lib/finding-display';
 import type { LiveGlobalSearchResult, SourceFetchStatus } from '@/src/lib/threat-radar';
 import { cn } from '@/src/lib/utils';
 import type {
@@ -54,13 +55,6 @@ export const ALL_ECOSYSTEMS: readonly RadarEcosystem[] = [
   'Debian',
   'Alpine',
 ];
-
-const SEVERITY_TEXT: Readonly<Record<Severity, string>> = {
-  CRITICAL: 'text-rose-700 dark:text-rose-400',
-  HIGH: 'text-amber-700 dark:text-amber-400',
-  MEDIUM: 'text-blue-700 dark:text-blue-400',
-  LOW: 'text-muted-foreground',
-};
 
 const QUICK_GLOBAL_QUERIES = [
   'hashicorp',

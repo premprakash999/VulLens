@@ -128,16 +128,29 @@ export function createStaticRequestHandler(rootDir) {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
     };
 
-    res.writeHead(200, headers);
     if (req.method === 'HEAD') {
-      res.end();
+      res.writeHead(200, headers).end();
       return;
     }
-    createReadStream(realFile).pipe(res);
+    const stream = createReadStream(realFile);
+    stream.once('open', () => {
+      if (!res.headersSent) res.writeHead(200, headers);
+      stream.pipe(res);
+    });
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(500, SECURITY_HEADERS).end();
+      } else {
+        res.destroy();
+      }
+    });
   };
 }
 
 export function startStaticServer({ rootDir, port = 8080, host = '127.0.0.1' }) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    return Promise.reject(new RangeError(`Invalid port: ${port} (expected integer 0-65535)`));
+  }
   const server = createServer(createStaticRequestHandler(rootDir));
   return new Promise((resolvePromise, rejectPromise) => {
     server.once('error', rejectPromise);
@@ -151,7 +164,12 @@ const isCliEntry =
 if (isCliEntry) {
   const defaultDir = statSync('dist', { throwIfNoEntry: false })?.isDirectory() ? 'dist' : '.';
   const rootDir = resolve(process.argv[2] || defaultDir);
-  const port = Number(process.argv[3] || process.env.PORT || 8080);
+  const rawPort = process.argv[3] || process.env.PORT || '8080';
+  const port = Number(rawPort);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    console.error(`Invalid port "${rawPort}" — expected an integer between 0 and 65535.`);
+    process.exit(2);
+  }
   const host = process.env.HOST || '127.0.0.1';
   startStaticServer({ host, port, rootDir }).then(() => {
     console.log(`VulnLens serving ${rootDir} at http://${host}:${port} (Ctrl+C to stop)`);

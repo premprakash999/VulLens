@@ -1,5 +1,5 @@
 import { agenticRoleOf, detectAgenticComponents } from '@/src/lib/agentic-detection';
-import { assessFinding, parseAivssVector } from '@/src/lib/aivss';
+import { assessFinding, formatAivssScore, resolveAgenticProfile } from '@/src/lib/aivss';
 import type {
   AgenticProfileSetting,
   CorrelatedFinding,
@@ -56,12 +56,6 @@ export function escapeMarkdownCell(value: unknown): string {
     .trim();
 }
 
-function resolveAgenticProfile(agenticProfile?: AgenticProfileSetting | null) {
-  if (!agenticProfile) return null;
-  const res = parseAivssVector(agenticProfile.vector);
-  return res.ok ? res.profile : null;
-}
-
 export function buildFindingsCsvString(
   findings: CorrelatedFinding[],
   triageNotes: Record<string, TriageNote>,
@@ -99,11 +93,7 @@ export function buildFindingsCsvString(
   const rows = findings.map((f) => {
     const note = triageNotes[f.id];
     const aivss = parsedAgentic ? assessFinding(f, parsedAgentic) : null;
-    const aivssScoreCell = aivss
-      ? aivss.provisional
-        ? `${aivss.aivssMin.toFixed(1)}-${aivss.aivssMax.toFixed(1)}`
-        : aivss.aivss.toFixed(1)
-      : '';
+    const aivssScoreCell = aivss ? formatAivssScore(aivss, '-') : '';
     const repoSource = f.vitRecord?.configurationItem
       ? f.manifestSource || f.artifactSource
         ? `${f.vitRecord.configurationItem} (${f.manifestSource || f.artifactSource})`
@@ -309,13 +299,7 @@ export function exportActionPlanToMarkdown(
 
   for (const f of findings) {
     const aivss = parsedAgentic ? assessFinding(f, parsedAgentic) : null;
-    const aivssTag = aivss
-      ? ` · AIVSS ${
-          aivss.provisional
-            ? `${aivss.aivssMin.toFixed(1)}–${aivss.aivssMax.toFixed(1)}`
-            : aivss.aivss.toFixed(1)
-        } (${aivss.effectClass})`
-      : '';
+    const aivssTag = aivss ? ` · AIVSS ${formatAivssScore(aivss)} (${aivss.effectClass})` : '';
     const pathStr = `${escapeMarkdownCell(f.manifestVersion || '—')} -> ${escapeMarkdownCell(f.artifactVersion || f.vitVersion || '—')} -> ${escapeMarkdownCell(f.fixedVersion || 'TBD')}`;
     const kevStr = f.kevEntry
       ? `YES (Due ${escapeMarkdownCell(f.kevEntry.dueDate)}, Ransomware: ${escapeMarkdownCell(f.kevEntry.knownRansomwareCampaignUse)})`
@@ -337,9 +321,7 @@ export function exportActionPlanToMarkdown(
       `### ${escapeMarkdownCell(f.cveId)} — ${escapeMarkdownCell(f.packageName)} (${escapeMarkdownCell(f.severity)}, ${escapeMarkdownCell(f.lifecycleState)})`
     );
     if (aivss) {
-      const scoreRange = aivss.provisional
-        ? `${aivss.aivssMin.toFixed(1)}–${aivss.aivssMax.toFixed(1)} (provisional)`
-        : aivss.aivss.toFixed(1);
+      const scoreRange = `${formatAivssScore(aivss)}${aivss.provisional ? ' (provisional)' : ''}`;
       lines.push(
         `- **OWASP AIVSS v1.0:** ${scoreRange} (${aivss.band}) · Effect Class \`${aivss.effectClass}\` · ${aivss.asi} · Vector \`${escapeMarkdownCell(aivss.agenticVector)}\`${aivss.approximate ? ' (approximate from non-v4 CVSS)' : ''}`
       );
@@ -545,11 +527,7 @@ export function buildSarifReportPayload(
 
     const note = triageNotes[f.id];
     const aivssSuffix = aivss
-      ? `, AIVSS ${
-          aivss.provisional
-            ? `${aivss.aivssMin.toFixed(1)}-${aivss.aivssMax.toFixed(1)}`
-            : aivss.aivss.toFixed(1)
-        } [${aivss.effectClass}]`
+      ? `, AIVSS ${formatAivssScore(aivss, '-')} [${aivss.effectClass}]`
       : '';
     results.push({
       ruleId,

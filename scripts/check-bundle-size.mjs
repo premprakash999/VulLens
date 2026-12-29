@@ -14,7 +14,7 @@
  * Exits 1 when any budget is exceeded, so CI blocks the change.
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 function arg(name, fallback) {
@@ -37,9 +37,13 @@ try {
   process.exit(2);
 }
 
-/** Resolves "/assets/x.js", "./assets/x.js" or "assets/x.js" to a path inside dist. */
+/** Resolves "/assets/x.js", "./assets/x.js" or "assets/x.js" strictly inside distDir. */
 function assetPath(ref) {
-  return join(distDir, ref.replace(/^(\.\/|\/)/, ''));
+  const resolved = resolve(distDir, ref.replace(/^(\.\/|\/)/, ''));
+  if (resolved !== distDir && !resolved.startsWith(distDir + sep)) {
+    throw new Error(`Blocked asset reference outside dist directory: ${ref}`);
+  }
+  return resolved;
 }
 
 // Read-only size measurement of our own build output (not a sanitizer).
