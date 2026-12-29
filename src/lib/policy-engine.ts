@@ -1,4 +1,4 @@
-import { assessFinding, formatAivssScore, resolveAgenticProfile } from '@/src/lib/aivss';
+import { assessRepoFinding, formatAivssScore, gatingAivssScore, resolveAgenticProfile } from '@/src/lib/aivss';
 import type {
   AgenticProfileSetting,
   CorrelatedFinding,
@@ -117,12 +117,13 @@ export function evaluatePolicy(
       typeof policy.maxAivssThreshold === 'number' &&
       policy.maxAivssThreshold > 0
     ) {
-      const aivss = assessFinding(f, parsedAgentic);
-      if (aivss.aivss >= policy.maxAivssThreshold) {
-        const rangeNote = aivss.provisional ? ` (provisional ${formatAivssScore(aivss)})` : '';
+      const aivss = assessRepoFinding(f, parsedAgentic);
+      if (aivss && gatingAivssScore(aivss) >= policy.maxAivssThreshold) {
         add(
           'AIVSS_THRESHOLD',
-          `AIVSS ${aivss.aivss.toFixed(1)} ≥ ${policy.maxAivssThreshold} [${aivss.effectClass}${rangeNote}]`
+          aivss.provisional
+            ? `AIVSS up to ${aivss.aivssMax.toFixed(1)} ≥ ${policy.maxAivssThreshold} (provisional ${formatAivssScore(aivss)} [${aivss.effectClass}]; answer the "Not sure" profile questions to confirm)`
+            : `AIVSS ${aivss.aivss.toFixed(1)} ≥ ${policy.maxAivssThreshold} [${aivss.effectClass}]`
         );
       }
     }

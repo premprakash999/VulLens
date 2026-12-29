@@ -38,7 +38,7 @@ import { sanitizeExternalUrl } from '@/src/lib/sanitize';
 import { TRIAGE_STATUS_OPTIONS, VEX_JUSTIFICATION_OPTIONS } from '@/src/lib/triage';
 import { buildUpgradePlan, findStepForFinding } from '@/src/lib/upgrade-planner';
 import {
-  assessFinding,
+  assessRepoFinding,
   EFFECT_CLASS_LABELS,
   explainEffectClass,
   formatAivssScore,
@@ -129,7 +129,7 @@ export function FindingDetailDrawer({
 
   const aivssAssessment = useMemo(() => {
     if (!parsedAgentic || !finding || !isCorrelatedFinding(finding)) return null;
-    return assessFinding(finding, parsedAgentic);
+    return assessRepoFinding(finding, parsedAgentic);
   }, [parsedAgentic, finding]);
 
   if (!finding) return null;
@@ -464,6 +464,12 @@ export function FindingDetailDrawer({
           </section>
 
           {userRole === 'dev' && remediationSections}
+
+          {!aivssAssessment && parsedAgentic && repoFinding?.scope === 'dev' && (
+            <p data-testid="aivss-dev-note" className="text-xs text-muted-foreground">
+              OWASP AIVSS is not applied: this is a dev-only dependency, so it does not ship with the agent.
+            </p>
+          )}
 
           {aivssAssessment && parsedAgentic && (
             <section

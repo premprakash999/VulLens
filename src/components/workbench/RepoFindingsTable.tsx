@@ -32,7 +32,7 @@ import {
   VEX_JUSTIFICATION_OPTIONS,
 } from '@/src/lib/triage';
 import {
-  assessFinding,
+  assessRepoFinding,
   formatAivssScore,
   resolveAgenticProfile,
   type AivssAssessment,
@@ -160,7 +160,8 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
     const map = new Map<string, AivssAssessment>();
     if (!parsedAgentic) return map;
     for (const f of filteredFindings) {
-      map.set(f.id, assessFinding(f, parsedAgentic));
+      const assessment = assessRepoFinding(f, parsedAgentic);
+      if (assessment) map.set(f.id, assessment);
     }
     return map;
   }, [filteredFindings, parsedAgentic]);

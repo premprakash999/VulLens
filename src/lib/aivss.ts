@@ -526,3 +526,25 @@ export function formatAivssScore(
     ? `${assessment.aivssMin.toFixed(1)}${rangeSeparator}${assessment.aivssMax.toFixed(1)}`
     : assessment.aivss.toFixed(1);
 }
+
+/**
+ * The AIVSS assessment VulnLens shows for a repo finding. Null when no profile is set, or when the
+ * finding is in a dev-only dependency: dev dependencies do not ship with the agent, so the repo's
+ * agentic profile does not apply to them.
+ */
+export function assessRepoFinding(
+  f: ScorableFinding & { readonly scope?: 'runtime' | 'dev' },
+  profile: AgenticProfile | null
+): AivssAssessment | null {
+  if (!profile || f.scope === 'dev') return null;
+  return assessFinding(f, profile);
+}
+
+/**
+ * The score a policy gate compares against its threshold. A provisional result is gated on its
+ * upper bound: answering the "not sure" questions could raise it that far, so it must not pass on
+ * the observed class alone (AIVSS v1.0: a provisional result never passes a gate).
+ */
+export function gatingAivssScore(assessment: Pick<AivssAssessment, 'provisional' | 'aivss' | 'aivssMax'>): number {
+  return assessment.provisional ? assessment.aivssMax : assessment.aivss;
+}

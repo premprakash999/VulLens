@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { assessFinding, formatAivssScore, parseAivssVector, resolveAgenticProfile } from '@/src/lib/aivss';
+import { assessRepoFinding, formatAivssScore, parseAivssVector, resolveAgenticProfile } from '@/src/lib/aivss';
 import { correlateWorkspaceFindings } from '@/src/lib/correlation-engine';
 import { parseSingleDocument } from '@/src/lib/document-service';
 import { hydrateFindingsWithLiveEpss } from '@/src/lib/epss-client';
@@ -342,7 +342,7 @@ function renderSummary(result, findings, docCount, pkgCount, agenticProfile) {
     '| Severity | CVSS | EPSS | CVE | Package | Current → Fixed | Source |',
     '| --- | --- | --- | --- | --- | --- | --- |',
     ...findings.slice(0, 200).map((f) => {
-      const aivss = parsedAgentic ? assessFinding(f, parsedAgentic) : null;
+      const aivss = assessRepoFinding(f, parsedAgentic);
       const cvssCell = aivss
         ? `${f.cvssScore.toFixed(1)} (AIVSS ${formatAivssScore(aivss)} [${aivss.effectClass}])`
         : f.cvssScore.toFixed(1);
