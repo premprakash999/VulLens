@@ -526,3 +526,47 @@ export function formatAivssScore(
     ? `${assessment.aivssMin.toFixed(1)}${rangeSeparator}${assessment.aivssMax.toFixed(1)}`
     : assessment.aivss.toFixed(1);
 }
+
+/**
+ * The AIVSS assessment VulnLens shows for a repo finding. Null when no profile is set, or when the
+ * finding is in a dev-only dependency: dev dependencies do not ship with the agent, so the repo's
+ * agentic profile does not apply to them.
+ */
+export function assessRepoFinding(
+  f: ScorableFinding & { readonly scope?: 'runtime' | 'dev' },
+  profile: AgenticProfile | null
+): AivssAssessment | null {
+  if (!profile || f.scope === 'dev') return null;
+  return assessFinding(f, profile);
+}
+
+/**
+ * The score a policy gate compares against its threshold. A provisional result is gated on its
+ * upper bound: answering the "not sure" questions could raise it that far, so it must not pass on
+ * the observed class alone (AIVSS v1.0: a provisional result never passes a gate).
+ */
+export function gatingAivssScore(assessment: Pick<AivssAssessment, 'provisional' | 'aivss' | 'aivssMax'>): number {
+  return assessment.provisional ? assessment.aivssMax : assessment.aivss;
+}
+
+/**
+ * The score used to rank a finding: the higher of CVSS and AIVSS. Like the gate, a provisional
+ * AIVSS counts at its upper bound, so unanswered profile questions never push a finding down the
+ * queue. Without a profile (or for dev-only dependencies) this is the CVSS score.
+ */
+export function agenticRiskScore(
+  f: ScorableFinding & { readonly scope?: 'runtime' | 'dev' },
+  profile: AgenticProfile | null
+): number {
+  const assessment = assessRepoFinding(f, profile);
+  return assessment ? Math.max(f.cvssScore, gatingAivssScore(assessment)) : f.cvssScore;
+}
+
+/** True when the repo's agentic profile raises (or, while provisional, could raise) the finding above its CVSS score. */
+export function isRaisedByAgenticContext(
+  f: ScorableFinding & { readonly scope?: 'runtime' | 'dev' },
+  profile: AgenticProfile | null
+): boolean {
+  const assessment = assessRepoFinding(f, profile);
+  return assessment !== null && gatingAivssScore(assessment) > assessment.cvssScore;
+}

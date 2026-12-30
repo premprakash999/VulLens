@@ -1,5 +1,5 @@
 import { agenticRoleOf, detectAgenticComponents } from '@/src/lib/agentic-detection';
-import { assessFinding, formatAivssScore, resolveAgenticProfile } from '@/src/lib/aivss';
+import { assessRepoFinding, formatAivssScore, resolveAgenticProfile } from '@/src/lib/aivss';
 import type {
   AgenticProfileSetting,
   CorrelatedFinding,
@@ -92,7 +92,7 @@ export function buildFindingsCsvString(
 
   const rows = findings.map((f) => {
     const note = triageNotes[f.id];
-    const aivss = parsedAgentic ? assessFinding(f, parsedAgentic) : null;
+    const aivss = assessRepoFinding(f, parsedAgentic);
     const aivssScoreCell = aivss ? formatAivssScore(aivss, '-') : '';
     const repoSource = f.vitRecord?.configurationItem
       ? f.manifestSource || f.artifactSource
@@ -112,7 +112,8 @@ export function buildFindingsCsvString(
     return [
       f.severity,
       f.cvssScore.toFixed(1),
-      ...(aivss ? [aivssScoreCell, aivss.effectClass, aivss.agenticVector] : []),
+      // Keep the columns aligned: dev-only rows get empty AIVSS cells when the header has them.
+      ...(parsedAgentic ? (aivss ? [aivssScoreCell, aivss.effectClass, aivss.agenticVector] : ['', '', '']) : []),
       f.cveId,
       repoSource,
       vulnType,
@@ -298,7 +299,7 @@ export function exportActionPlanToMarkdown(
   ];
 
   for (const f of findings) {
-    const aivss = parsedAgentic ? assessFinding(f, parsedAgentic) : null;
+    const aivss = assessRepoFinding(f, parsedAgentic);
     const aivssTag = aivss ? ` · AIVSS ${formatAivssScore(aivss)} (${aivss.effectClass})` : '';
     const pathStr = `${escapeMarkdownCell(f.manifestVersion || '—')} -> ${escapeMarkdownCell(f.artifactVersion || f.vitVersion || '—')} -> ${escapeMarkdownCell(f.fixedVersion || 'TBD')}`;
     const kevStr = f.kevEntry
@@ -316,7 +317,7 @@ export function exportActionPlanToMarkdown(
 
   for (const f of findings) {
     const note = triageNotes[f.id];
-    const aivss = parsedAgentic ? assessFinding(f, parsedAgentic) : null;
+    const aivss = assessRepoFinding(f, parsedAgentic);
     lines.push(
       `### ${escapeMarkdownCell(f.cveId)} — ${escapeMarkdownCell(f.packageName)} (${escapeMarkdownCell(f.severity)}, ${escapeMarkdownCell(f.lifecycleState)})`
     );
@@ -501,7 +502,7 @@ export function buildSarifReportPayload(
 
   for (const f of findings) {
     const ruleId = f.cveId || f.advisoryId;
-    const aivss = parsedAgentic ? assessFinding(f, parsedAgentic) : null;
+    const aivss = assessRepoFinding(f, parsedAgentic);
     if (!rulesMap.has(ruleId)) {
       rulesMap.set(ruleId, {
         id: ruleId,
@@ -721,7 +722,7 @@ export function buildCycloneDxSbomVexPayload(
   const vulnerabilities = findings.map((f) => {
     const note = triageNotes[f.id];
     const purl = makePurl(f.ecosystem, f.packageName, f.manifestVersion || f.artifactVersion || 'detected');
-    const aivss = parsedAgentic ? assessFinding(f, parsedAgentic) : null;
+    const aivss = assessRepoFinding(f, parsedAgentic);
     const ratings: Array<Record<string, unknown>> = [cycloneDxRating(f)];
     if (aivss) {
       ratings.push({

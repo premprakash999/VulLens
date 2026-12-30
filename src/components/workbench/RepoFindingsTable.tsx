@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  Bot,
   Code2,
   Filter,
   FolderUp,
@@ -32,7 +33,7 @@ import {
   VEX_JUSTIFICATION_OPTIONS,
 } from '@/src/lib/triage';
 import {
-  assessFinding,
+  assessRepoFinding,
   formatAivssScore,
   resolveAgenticProfile,
   type AivssAssessment,
@@ -62,6 +63,8 @@ interface RepoFindingsTableProps {
   readonly severityFilter: string;
   readonly lifecycleFilter: string;
   readonly kevOnly: boolean;
+  /** Show only findings whose AIVSS is (or, while provisional, could be) above their CVSS. */
+  readonly agenticOnly?: boolean;
   readonly includeDevDeps: boolean;
   readonly ciFilter: string;
   readonly groupFilter: string;
@@ -76,6 +79,7 @@ interface RepoFindingsTableProps {
   readonly onChangeSeverityFilter: (v: string) => void;
   readonly onChangeLifecycleFilter: (v: string) => void;
   readonly onToggleKevOnly: () => void;
+  readonly onToggleAgenticOnly?: () => void;
   readonly onChangeIncludeDevDeps: (v: boolean) => void;
   readonly onChangeCiFilter: (v: string) => void;
   readonly onChangeGroupFilter: (v: string) => void;
@@ -116,6 +120,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
   severityFilter,
   lifecycleFilter,
   kevOnly,
+  agenticOnly = false,
   includeDevDeps,
   ciFilter,
   groupFilter,
@@ -130,6 +135,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
   onChangeSeverityFilter,
   onChangeLifecycleFilter,
   onToggleKevOnly,
+  onToggleAgenticOnly,
   onChangeIncludeDevDeps,
   onChangeCiFilter,
   onChangeGroupFilter,
@@ -160,7 +166,8 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
     const map = new Map<string, AivssAssessment>();
     if (!parsedAgentic) return map;
     for (const f of filteredFindings) {
-      map.set(f.id, assessFinding(f, parsedAgentic));
+      const assessment = assessRepoFinding(f, parsedAgentic);
+      if (assessment) map.set(f.id, assessment);
     }
     return map;
   }, [filteredFindings, parsedAgentic]);
@@ -211,7 +218,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
   // Reset pagination cleanly when filters, role, or dataset shrink
   useEffect(() => {
     setPage(1);
-  }, [filteredFindings.length, userRole, repoSearch, severityFilter, lifecycleFilter, kevOnly]);
+  }, [filteredFindings.length, userRole, repoSearch, severityFilter, lifecycleFilter, kevOnly, agenticOnly]);
 
   const totalPages = Math.max(1, Math.ceil(sortedFindings.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -375,6 +382,22 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
             <ShieldAlert className="h-3.5 w-3.5" />
             <span>CISA KEV Only</span>
           </Button>
+
+          {parsedAgentic && onToggleAgenticOnly && (
+            <Button
+              type="button"
+              variant={agenticOnly ? 'secondary' : 'outline'}
+              size="sm"
+              aria-pressed={agenticOnly}
+              onClick={onToggleAgenticOnly}
+              className="whitespace-nowrap shrink-0"
+              title="Show findings whose OWASP AIVSS score is, or could be, higher than CVSS because of the repo's Agentic AI profile"
+              data-testid="agentic-only-filter"
+            >
+              <Bot className="h-3.5 w-3.5" />
+              <span>Raised by AI context</span>
+            </Button>
+          )}
 
           <Button
             type="button"

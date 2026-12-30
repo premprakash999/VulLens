@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
+import { agenticRiskScore, resolveAgenticProfile } from '@/src/lib/aivss';
 import { triggerDownload } from '@/src/lib/exporters';
 import { DEFAULT_POLICY, evaluatePolicy, parsePolicyConfig } from '@/src/lib/policy-engine';
 import { safeJsonParse } from '@/src/lib/sanitize';
@@ -113,10 +114,12 @@ export function PersonaInsightsPanel({
     () => evaluatePolicy(findings, triageNotes, policyConfig, undefined, agenticProfile),
     [findings, triageNotes, policyConfig, agenticProfile]
   );
+  const agentic = useMemo(() => resolveAgenticProfile(agenticProfile), [agenticProfile]);
   const quadrant = useMemo(() => {
     const q = { urgent: 0, scheduled: 0, watch: 0, low: 0 };
     for (const f of findings) {
-      const highCvss = f.cvssScore >= 7;
+      // With an Agentic AI profile, "high" means CVSS or AIVSS (upper bound while provisional) ≥ 7.
+      const highCvss = agenticRiskScore(f, agentic) >= 7;
       const highEpss = (f.epssScore ?? 0) >= 0.1 || !!f.kevEntry;
       if (highCvss && highEpss) q.urgent++;
       else if (highCvss) q.scheduled++;
@@ -124,7 +127,7 @@ export function PersonaInsightsPanel({
       else q.low++;
     }
     return q;
-  }, [findings]);
+  }, [findings, agentic]);
   const ecoCounts = useMemo(() => {
     const m = new Map<string, number>();
     for (const f of findings) m.set(f.ecosystem, (m.get(f.ecosystem) || 0) + 1);
@@ -499,7 +502,9 @@ export function PersonaInsightsPanel({
 
       {role === 'seceng' && findings.length > 0 && (
         <div className={card}>
-          <h3 className="text-sm font-semibold">Risk Quadrant (CVSS × EPSS/KEV)</h3>
+          <h3 className="text-sm font-semibold">
+            Risk Quadrant ({agentic ? 'CVSS/AIVSS' : 'CVSS'} × EPSS/KEV)
+          </h3>
           <div className="grid grid-cols-2 gap-2 text-center text-xs">
             <button
               type="button"

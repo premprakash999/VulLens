@@ -1,6 +1,14 @@
+import {
+  type AgenticProfile,
+  agenticRiskScore,
+  assessRepoFinding,
+  formatAivssScore,
+  resolveAgenticProfile,
+} from '@/src/lib/aivss';
 import { getNetworkAuditLog } from '@/src/lib/network-guard';
 import type { SourceFetchStatus } from '@/src/lib/threat-radar';
 import type {
+  AgenticProfileSetting,
   CorrelatedFinding,
   IntelligenceSource,
   NetworkMode,
@@ -24,6 +32,8 @@ export interface ExecutiveReportInput {
   readonly radarLastSyncedAt: string | null;
   readonly radarStatuses: SourceFetchStatus[];
   readonly triageNotes: Record<string, TriageNote>;
+  /** The repo's OWASP AIVSS v1.0 profile: when set, findings rank by the higher of CVSS and AIVSS. */
+  readonly agenticProfile?: AgenticProfileSetting | null;
 }
 
 export interface ExecutiveOwaspRow {
@@ -148,6 +158,9 @@ export interface ExecutiveSecurityReport {
     readonly scope: 'runtime' | 'dev';
     readonly severity: string;
     readonly cvssScore: number;
+    /** OWASP AIVSS v1.0 score (`X.X`, or `X.X-Y.Y` while provisional); null without a profile or for dev-only dependencies. */
+    readonly aivssScore: string | null;
+    readonly aivssEffectClass: string | null;
     readonly epssScorePct: number | null;
     readonly lifecycleState: string;
     readonly isCisaKev: boolean;
@@ -239,11 +252,18 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-function sortFindingsByRisk(findings: CorrelatedFinding[]): CorrelatedFinding[] {
+function sortFindingsByRisk(
+  findings: CorrelatedFinding[],
+  profile: AgenticProfile | null = null
+): CorrelatedFinding[] {
+  const score = new Map(findings.map((f) => [f, agenticRiskScore(f, profile)]));
   return [...findings].sort((a, b) => {
     const aKev = a.kevEntry ? 1 : 0;
     const bKev = b.kevEntry ? 1 : 0;
     if (bKev !== aKev) return bKev - aKev;
+    const aScore = score.get(a) ?? a.cvssScore;
+    const bScore = score.get(b) ?? b.cvssScore;
+    if (bScore !== aScore) return bScore - aScore;
     if (b.cvssScore !== a.cvssScore) return b.cvssScore - a.cvssScore;
     const aEpss = a.epssScore ?? 0;
     const bEpss = b.epssScore ?? 0;
@@ -308,7 +328,8 @@ export function buildExecutiveSecurityReport(
   input: ExecutiveReportInput
 ): ExecutiveSecurityReport {
   const generatedAt = new Date().toISOString();
-  const sortedFindings = sortFindingsByRisk(input.findings);
+  const agentic = resolveAgenticProfile(input.agenticProfile);
+  const sortedFindings = sortFindingsByRisk(input.findings, agentic);
   const sortedRadar = sortRadarByRisk(input.radarItems);
 
   const runtimePackages = input.packages.filter((p) => p.scope === 'runtime');
@@ -589,6 +610,7 @@ export function buildExecutiveSecurityReport(
     owaspBreakdown,
     prioritizedRemediationQueue: sortedFindings.map((f, index) => {
       const note = input.triageNotes[f.id];
+      const aivss = assessRepoFinding(f, agentic);
       return {
         rank: index + 1,
         cveId: f.cveId,
@@ -600,6 +622,8 @@ export function buildExecutiveSecurityReport(
         scope: f.scope,
         severity: f.severity,
         cvssScore: Number(f.cvssScore.toFixed(1)),
+        aivssScore: aivss ? formatAivssScore(aivss, '-') : null,
+        aivssEffectClass: aivss ? aivss.effectClass : null,
         epssScorePct:
           typeof f.epssScore === 'number' ? Number((f.epssScore * 100).toFixed(1)) : null,
         lifecycleState: f.lifecycleState,
@@ -1054,7 +1078,7 @@ export async function exportExecutiveReportPdf(input: ExecutiveReportInput): Pro
           '#',
           'CVE / Advisory',
           'Package (Ecosystem)',
-          'Sev / CVSS',
+          report.prioritizedRemediationQueue.some((row) => row.aivssScore) ? 'Sev / CVSS / AIVSS' : 'Sev / CVSS',
           'KEV / Age',
           'Lifecycle',
           'Current -> Fixed',
@@ -1065,7 +1089,7 @@ export async function exportExecutiveReportPdf(input: ExecutiveReportInput): Pro
         String(row.rank),
         cleanText(row.cveId, 24),
         cleanText(`${row.packageName} (${row.ecosystem})`, 36),
-        `${row.severity} (${row.cvssScore.toFixed(1)})`,
+        `${row.severity} (${row.cvssScore.toFixed(1)})${row.aivssScore ? `\nAIVSS ${row.aivssScore} ${row.aivssEffectClass}` : ''}`,
         row.isCisaKev
           ? `KEV (${row.kevDueDate || 'Due'})`
           : `${row.agingDays}d${row.slaDueDate ? ` | ${row.slaDueDate}` : ''}`,
