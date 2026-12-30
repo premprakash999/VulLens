@@ -70,6 +70,9 @@ npm run cli -- --root . --format upgrade
 # Offline / Air-Gapped scan using bundled KEV & high-signal advisories only
 npm run cli -- --root . --offline
 
+# Agentic AI app: add OWASP AIVSS v1.0 scores and fail when AIVSS reaches 9.0
+npm run cli -- --root . --agentic-profile "AIVSS:1.0/LC:I/CP:C/AP:C/RH:N/ES:W" --aivss-threshold 9.0
+
 # Scan a remote public or private GitHub repo (never pass PATs on the command line)
 GITHUB_PAT="ghp_..." npm run cli -- --repo owner/private-repo --threshold 8.0
 ```
@@ -89,6 +92,9 @@ steps:
     with:
       root: '.'
       policy: '.vulnlens-policy.json'
+      # Optional, for agentic AI apps: OWASP AIVSS v1.0 profile and gate
+      # agentic-profile: 'AIVSS:1.0/LC:I/CP:C/AP:C/RH:N/ES:W'
+      # aivss-threshold: '9.0'
       upload-sarif: 'true'
       fail-on-violation: 'true'
 ```

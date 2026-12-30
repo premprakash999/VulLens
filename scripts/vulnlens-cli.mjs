@@ -7,7 +7,7 @@
  *
  *   npm run cli -- [--root DIR | --repo owner/repo [--branch B] | FILE...]
  *                  [--threshold 8.0] [--policy policy.json] [--offline]
- *                  [--agentic-profile AIVSS:1.0/LC:I/CP:C/AP:C/RH:N/ES:W]
+ *                  [--agentic-profile AIVSS:1.0/LC:I/CP:C/AP:C/RH:N/ES:W] [--aivss-threshold 9.0]
  *                  [--format md|json|sarif|vex|csv|upgrade] [--out FILE]
  *                  [--out-sarif FILE] [--out-workspace FILE] [--out-summary FILE]
  *                  [--no-fail] [--with-tests] [--shell bash|powershell]
@@ -44,6 +44,7 @@ Usage:
   npm run cli -- [--root DIR | --repo owner/repo [--branch B] | FILE...]
                  [--threshold 8.0] [--policy policy.json] [--triage notes.json]
                  [--agentic-profile AIVSS:1.0/LC:I/CP:C/AP:C/RH:N/ES:W]
+                 [--aivss-threshold 9.0]   (0 turns the AIVSS gate off)
                  [--offline] [--format md|json|sarif|vex|csv|upgrade]
                  [--out FILE] [--out-sarif FILE] [--out-summary FILE]
                  [--out-workspace FILE] [--no-fail]
@@ -61,6 +62,7 @@ const VALUE_FLAGS = new Set([
   '--policy',
   '--triage',
   '--agentic-profile',
+  '--aivss-threshold',
   '--format',
   '--out',
   '--out-sarif',
@@ -86,6 +88,21 @@ const NO_FAIL = argv.includes('--no-fail');
 const PAT = (process.env.GITHUB_PAT || process.env.GH_TOKEN || '').trim();
 const rawThreshold = parseFloat(opt('--threshold', process.env.CVSS_THRESHOLD || ''));
 const THRESHOLD = Number.isFinite(rawThreshold) ? Math.min(10, Math.max(0, rawThreshold)) : null;
+
+/**
+ * --aivss-threshold N (or AIVSS_THRESHOLD): overrides the policy's OWASP AIVSS gate. 0.1-10 sets
+ * it, 0 turns it off. Unlike a typo in a report option, a bad value here would silently disable a
+ * security gate, so it is a usage error.
+ */
+function resolveCliAivssThreshold() {
+  const raw = opt('--aivss-threshold', process.env.AIVSS_THRESHOLD || '').trim();
+  if (!raw) return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0 || value > 10) {
+    throw new Error(`Invalid --aivss-threshold "${raw}": expected a number from 0 to 10 (0 turns the AIVSS gate off).`);
+  }
+  return Number(value.toFixed(1));
+}
 
 function resolveCliAgenticProfile() {
   const rawVector = opt('--agentic-profile', process.env.VULNLENS_AGENTIC_PROFILE || '').trim();
@@ -205,6 +222,7 @@ const OUTPUT_FORMATTERS = Object.freeze({
 
 async function main() {
   const agenticProfile = resolveCliAgenticProfile();
+  const aivssThreshold = resolveCliAivssThreshold();
   const { inputs, label } = await collectInputs();
   if (inputs.length === 0) {
     console.error('No supported manifests found.');
@@ -264,6 +282,15 @@ async function main() {
     ? parsePolicyConfig(safeJsonParse(fs.readFileSync(path.resolve(CWD, policyPath), 'utf8')))
     : DEFAULT_POLICY;
   if (THRESHOLD !== null) policy = { ...policy, maxCvssThreshold: THRESHOLD };
+  if (aivssThreshold !== undefined) {
+    // Re-validated like a policy file value: 0 removes the AIVSS gate.
+    policy = parsePolicyConfig({ ...policy, maxAivssThreshold: aivssThreshold });
+  }
+  if (policy.maxAivssThreshold && !agenticProfile) {
+    console.error(
+      `[VulnLens] Warning: the AIVSS gate (max ${policy.maxAivssThreshold}) is inactive without --agentic-profile.`
+    );
+  }
   const triageNotes = loadTriageNotes(opt('--triage'));
   const result = evaluatePolicy(findings, triageNotes, policy, undefined, agenticProfile);
 
