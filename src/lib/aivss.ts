@@ -548,3 +548,25 @@ export function assessRepoFinding(
 export function gatingAivssScore(assessment: Pick<AivssAssessment, 'provisional' | 'aivss' | 'aivssMax'>): number {
   return assessment.provisional ? assessment.aivssMax : assessment.aivss;
 }
+
+/**
+ * The score used to rank a finding: the higher of CVSS and AIVSS. Like the gate, a provisional
+ * AIVSS counts at its upper bound, so unanswered profile questions never push a finding down the
+ * queue. Without a profile (or for dev-only dependencies) this is the CVSS score.
+ */
+export function agenticRiskScore(
+  f: ScorableFinding & { readonly scope?: 'runtime' | 'dev' },
+  profile: AgenticProfile | null
+): number {
+  const assessment = assessRepoFinding(f, profile);
+  return assessment ? Math.max(f.cvssScore, gatingAivssScore(assessment)) : f.cvssScore;
+}
+
+/** True when the repo's agentic profile raises (or, while provisional, could raise) the finding above its CVSS score. */
+export function isRaisedByAgenticContext(
+  f: ScorableFinding & { readonly scope?: 'runtime' | 'dev' },
+  profile: AgenticProfile | null
+): boolean {
+  const assessment = assessRepoFinding(f, profile);
+  return assessment !== null && gatingAivssScore(assessment) > assessment.cvssScore;
+}

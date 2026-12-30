@@ -31,6 +31,7 @@ import {
   getFindingRepoSource,
   getFindingVulnerabilityType,
 } from '@/src/lib/executive-report';
+import { isRaisedByAgenticContext, resolveAgenticProfile } from '@/src/lib/aivss';
 import type { SourceFetchStatus } from '@/src/lib/threat-radar';
 import { cn } from '@/src/lib/utils';
 import type {
@@ -157,6 +158,7 @@ export function RoleWorkbenchView({
   const [severityFilter, setSeverityFilter] = useState('ALL');
   const [lifecycleFilter, setLifecycleFilter] = useState('ALL');
   const [kevOnly, setKevOnly] = useState(false);
+  const [agenticOnly, setAgenticOnly] = useState(false);
   const [quickFilter, setQuickFilter] = useState<
     | 'NONE'
     | 'CODE_GUIDES'
@@ -179,6 +181,7 @@ export function RoleWorkbenchView({
     setSeverityFilter('ALL');
     setLifecycleFilter('ALL');
     setKevOnly(false);
+    setAgenticOnly(false);
     setQuickFilter('NONE');
     setCiFilter('ALL');
     setGroupFilter('ALL');
@@ -218,9 +221,12 @@ export function RoleWorkbenchView({
     [findings]
   );
 
+  const agentic = useMemo(() => resolveAgenticProfile(agenticProfile), [agenticProfile]);
+
   const filteredFindings = useMemo(() => {
     const q = repoSearch.trim().toLowerCase();
     return findings.filter((f) => {
+      if (agenticOnly && agentic && !isRaisedByAgenticContext(f, agentic)) return false;
       if (!includeDevDeps && f.scope === 'dev') return false;
       if (severityFilter !== 'ALL' && f.severity !== severityFilter) return false;
       if (lifecycleFilter !== 'ALL' && f.lifecycleState !== lifecycleFilter) return false;
@@ -306,6 +312,8 @@ export function RoleWorkbenchView({
     severityFilter,
     lifecycleFilter,
     kevOnly,
+    agenticOnly,
+    agentic,
     quickFilter,
     ciFilter,
     groupFilter,
@@ -377,6 +385,7 @@ export function RoleWorkbenchView({
       radarLastSyncedAt,
       radarStatuses,
       triageNotes,
+      agenticProfile,
     }).executiveSummary;
 
     return {
@@ -691,6 +700,7 @@ export function RoleWorkbenchView({
       radarLastSyncedAt,
       radarStatuses,
       triageNotes,
+      agenticProfile,
     }),
     [
       userRole,
@@ -705,6 +715,7 @@ export function RoleWorkbenchView({
       radarLastSyncedAt,
       radarStatuses,
       triageNotes,
+      agenticProfile,
     ]
   );
 
@@ -726,6 +737,7 @@ export function RoleWorkbenchView({
     severityFilter !== 'ALL' ||
     lifecycleFilter !== 'ALL' ||
     kevOnly ||
+    (agenticOnly && agentic !== null) ||
     quickFilter !== 'NONE' ||
     ciFilter !== 'ALL' ||
     groupFilter !== 'ALL' ||
@@ -988,6 +1000,7 @@ export function RoleWorkbenchView({
         severityFilter={severityFilter}
         lifecycleFilter={lifecycleFilter}
         kevOnly={kevOnly}
+        agenticOnly={agenticOnly}
         includeDevDeps={includeDevDeps}
         ciFilter={ciFilter}
         groupFilter={groupFilter}
@@ -1007,6 +1020,7 @@ export function RoleWorkbenchView({
           setQuickFilter('NONE');
           setLifecycleFilter(v);
         }}
+        onToggleAgenticOnly={() => setAgenticOnly((p) => !p)}
         onToggleKevOnly={() => {
           setQuickFilter('NONE');
           setKevOnly((p) => !p);

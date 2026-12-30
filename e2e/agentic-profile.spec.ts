@@ -134,4 +134,51 @@ test.describe('Agentic AI profile', () => {
         .map((v) => `${v.id}: ${v.help}`)
     ).toEqual([]);
   });
+
+  test('filters to findings raised by the AI context and follows profile answers', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Air-Gap|Live Mode/i }).first().click();
+    await page.getByRole('button', { name: /Upload|Settings/i }).first().click();
+    await page.locator('input[type="file"]').first().setInputFiles({
+      name: 'package-lock.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          name: 'agent-app',
+          lockfileVersion: 3,
+          packages: { '': { name: 'agent-app', version: '1.0.0' }, 'node_modules/lodash': { version: '4.17.20' } },
+        })
+      ),
+    });
+    await page.getByRole('button', { name: /Repo|Workbench|Findings/i }).first().click();
+    await expect(page.getByText(/CVE-2021-23337/).first()).toBeVisible({ timeout: 10_000 });
+
+    // No profile: no AI filter.
+    const filter = page.getByTestId('agentic-only-filter');
+    await expect(filter).toHaveCount(0);
+
+    const panel = page.getByTestId('agentic-profile-panel');
+    // No AI packages in this repo, so the panel starts compact.
+    await panel.getByRole('button', { name: /Configure AIVSS/ }).click();
+    const answer = (question: RegExp, value: RegExp) =>
+      panel.getByRole('group', { name: question }).getByRole('radio', { name: value }).check();
+
+    // LC:I with the rest "Not sure": AIVSS could rise above CVSS 7.2, so lodash is raised.
+    await answer(/steer what the AI does/, /^Indirect/);
+    await expect(filter).toBeVisible();
+    await filter.click();
+    await expect(filter).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(/CVE-2021-23337/).first()).toBeVisible();
+
+    // Answered as A0 (no agentic amplification): nothing is raised any more.
+    await answer(/steer what the AI does/, /^None/);
+    await answer(/remember anything/, /^None/);
+    await answer(/pass work or instructions/, /^None/);
+    await answer(/game its own goal/, /^None/);
+    await expect(panel.getByTestId('agentic-effect-class')).toHaveText(/A0/);
+    await expect(page.getByText(/CVE-2021-23337/)).toHaveCount(0);
+
+    await filter.click();
+    await expect(page.getByText(/CVE-2021-23337/).first()).toBeVisible();
+  });
 });
