@@ -448,6 +448,7 @@ export function correlateWorkspaceFindings(params: {
         affectedRange,
         manifestSource: pkg.sourceFile,
         artifactSource: matchedArt ? `${matchedArt.scanner} (${matchedArt.artifactName})` : undefined,
+        ...(pkg.introducedBy && pkg.introducedBy.length > 0 ? { introducedBy: pkg.introducedBy } : {}),
         lifecycleState,
         severity: kevEntry && severity === 'MEDIUM' ? 'HIGH' : severity,
         cvssScore,

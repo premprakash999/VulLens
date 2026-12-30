@@ -708,6 +708,9 @@
       {
         "ecosystem": "npm",
         "id": "<generated-id>",
+        "introducedBy": [
+          "a"
+        ],
         "name": "qs",
         "rawVersion": "6.5.2",
         "scope": "runtime",

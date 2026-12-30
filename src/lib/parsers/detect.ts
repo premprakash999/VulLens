@@ -1,4 +1,5 @@
 /** Auto-detection of an uploaded file's SourceFileType from its name and content. */
+import { isAiArtifactFilename } from '@/src/lib/parsers/ai-artifacts';
 import { safeJsonParse, stripJsoncCommentsAndTrailingCommas } from '@/src/lib/parsers/shared';
 import type { SourceFileType } from '@/src/types/vulnlens';
 
@@ -112,6 +113,9 @@ export function detectSourceFileType(filename: string, content: string): SourceF
     (lower.endsWith('.json') && /"mcpServers"\s*:/.test(content))
   ) {
     return 'mcp-config';
+  }
+  if (isAiArtifactFilename(filename)) {
+    return 'ai-artifact';
   }
   if (lower.includes('requirements') && lower.endsWith('.txt')) {
     return 'requirements.txt';

@@ -11,12 +11,15 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/src/components/ui/button';
+import { buildBaselineDocument } from '@/src/lib/baseline';
 import {
   exportActionPlanToMarkdown,
   exportCycloneDxSbomVex,
   exportFindingsToCsv,
   exportFindingsToSarif,
+  triggerDownload,
 } from '@/src/lib/exporters';
+import { buildOpenVexDocument } from '@/src/lib/vex-governance';
 import type {
   AgenticProfileSetting,
   CorrelatedFinding,
@@ -222,6 +225,54 @@ export function WorkbenchExportMenu({
                 </div>
                 <div className="text-[11px] text-muted-foreground">
                   JFrog Xray &amp; OWASP Dependency-Track format
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={findings.length === 0}
+              onClick={() => {
+                setExportMenuOpen(false);
+                triggerDownload(
+                  JSON.stringify(buildOpenVexDocument(findings, triageNotes), null, 2) + '\n',
+                  '.vulnlens-vex.json',
+                  'application/json;charset=utf-8'
+                );
+              }}
+              className="w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <FileJson className="h-3.5 w-3.5 mt-0.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <div>
+                <div className="font-medium text-foreground">
+                  OpenVEX Waivers (.vulnlens-vex.json)
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  Git-reviewable team waivers &amp; not-affected statements
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={findings.length === 0}
+              onClick={() => {
+                setExportMenuOpen(false);
+                triggerDownload(
+                  JSON.stringify(buildBaselineDocument(findings), null, 2) + '\n',
+                  '.vulnlens-baseline.json',
+                  'application/json;charset=utf-8'
+                );
+              }}
+              className="w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <FileCode2 className="h-3.5 w-3.5 mt-0.5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <div>
+                <div className="font-medium text-foreground">
+                  PR Delta Baseline (.vulnlens-baseline.json)
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  Fail CI only on newly introduced vulnerabilities
                 </div>
               </div>
             </button>

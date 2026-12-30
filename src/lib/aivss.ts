@@ -164,6 +164,9 @@ const MCP_ASI_MAP: Readonly<Record<string, AsiCategory>> = {
   'MCP-EXCESSIVE-SCOPE': 'ASI02',
   'MCP-INSECURE-TRANSPORT': 'ASI07',
   'MCP-AUTO-APPROVE': 'ASI09',
+  'AI-HIDDEN-UNICODE': 'ASI01',
+  'AI-PROMPT-OVERRIDE': 'ASI01',
+  'AI-UNSAFE-PICKLE': 'ASI04',
 };
 
 /** Derives the OWASP Agentic AI Top 10 (ASI01-ASI10) category from a finding's CVE/advisory ID. */

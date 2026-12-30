@@ -31,12 +31,20 @@ inputs:
     description: 'Optional OWASP AIVSS gate override (0.1–10.0; 0 turns it off). Needs agentic-profile.'
     required: false
     default: ''
+  baseline:
+    description: 'Optional path to a .vulnlens-baseline.json file to fail CI only on net-new vulnerabilities.'
+    required: false
+    default: ''
+  vex:
+    description: 'Optional path to an OpenVEX / CycloneDX VEX file (.vulnlens-vex.json) with repo-approved waivers.'
+    required: false
+    default: ''
   offline:
     description: 'Set to "true" to enforce Air-Gapped offline correlation using bundled advisories only.'
     required: false
     default: 'false'
   format:
-    description: 'Primary output format: md | json | sarif | vex | upgrade.'
+    description: 'Primary output format: md | json | sarif | vex | openvex | csv | upgrade.'
     required: false
     default: 'md'
   out:
@@ -98,6 +106,8 @@ runs:
         INPUT_THRESHOLD: ${{ inputs.threshold }}
         INPUT_AGENTIC_PROFILE: ${{ inputs.agentic-profile }}
         INPUT_AIVSS_THRESHOLD: ${{ inputs.aivss-threshold }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_VEX: ${{ inputs.vex }}
         INPUT_OFFLINE: ${{ inputs.offline }}
         INPUT_FORMAT: ${{ inputs.format }}
         INPUT_OUT: ${{ inputs.out }}
@@ -114,6 +124,8 @@ runs:
         if [ -n "${INPUT_THRESHOLD}" ]; then ARGS+=(--threshold "${INPUT_THRESHOLD}"); fi
         if [ -n "${INPUT_AGENTIC_PROFILE}" ]; then ARGS+=(--agentic-profile "${INPUT_AGENTIC_PROFILE}"); fi
         if [ -n "${INPUT_AIVSS_THRESHOLD}" ]; then ARGS+=(--aivss-threshold "${INPUT_AIVSS_THRESHOLD}"); fi
+        if [ -n "${INPUT_BASELINE}" ]; then ARGS+=(--baseline "${INPUT_BASELINE}"); fi
+        if [ -n "${INPUT_VEX}" ]; then ARGS+=(--vex "${INPUT_VEX}"); fi
         if [ "${INPUT_OFFLINE}" = "true" ]; then ARGS+=(--offline); fi
         if [ -n "${INPUT_OUT}" ]; then ARGS+=(--out "${INPUT_OUT}"); fi
 

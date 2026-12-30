@@ -122,6 +122,13 @@ const EXACT_MANIFEST_NAMES = new Set([
   'mcp-config.json',
   'mcp_config.json',
   'claude_desktop_config.json',
+  'claude.md',
+  'agents.md',
+  'gemini.md',
+  '.cursorrules',
+  '.windsurfrules',
+  'copilot-instructions.md',
+  'modelfile',
 ]);
 
 export function isSupportedManifestPath(relPath: string): boolean {
@@ -133,6 +140,9 @@ export function isSupportedManifestPath(relPath: string): boolean {
     lowerPath.startsWith('.github/workflows/') &&
     (lowerPath.endsWith('.yml') || lowerPath.endsWith('.yaml'))
   ) {
+    return true;
+  }
+  if (lowerPath.includes('.cursor/rules/') && lowerPath.endsWith('.mdc')) {
     return true;
   }
   const base = segments[segments.length - 1].toLowerCase();

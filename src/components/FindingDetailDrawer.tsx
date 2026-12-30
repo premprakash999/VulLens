@@ -526,6 +526,46 @@ export function FindingDetailDrawer({
             </section>
           )}
 
+          {repoFinding?.introducedBy && repoFinding.introducedBy.length > 0 && (
+            <section
+              data-testid="dependency-chain-card"
+              aria-label="Transitive dependency chain"
+              className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-foreground">
+                  Why Is This Package Here? (Transitive Chain)
+                </h3>
+                <span className="text-[10px] font-medium text-muted-foreground">
+                  Depth {repoFinding.introducedBy.length}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                <span className="rounded bg-background border border-border px-1.5 py-0.5 text-muted-foreground">
+                  root
+                </span>
+                {repoFinding.introducedBy.map((parent, idx) => (
+                  <span key={`${parent}-${idx}`} className="inline-flex items-center gap-1.5">
+                    <ArrowRight className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                    <span className="rounded bg-background border border-border px-1.5 py-0.5 text-foreground">
+                      {parent}
+                    </span>
+                  </span>
+                ))}
+                <ArrowRight className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                <span className="rounded bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-500/40 px-1.5 py-0.5 font-semibold text-amber-900 dark:text-amber-200">
+                  {repoFinding.packageName}
+                  {repoFinding.manifestVersion ? `@${repoFinding.manifestVersion}` : ''}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Introduced indirectly via{' '}
+                <span className="font-mono text-foreground">{repoFinding.introducedBy[0]}</span>.
+                Upgrading the direct parent often resolves this without manual overrides.
+              </p>
+            </section>
+          )}
+
           {repoFinding ? (
             <section className="space-y-2.5">
               <h3 className="text-xs font-semibold text-foreground">Version Reconciliation Path</h3>

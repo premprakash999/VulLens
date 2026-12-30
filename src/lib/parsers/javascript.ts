@@ -42,6 +42,75 @@ export function parsePackageJson(content: string, filename = 'package.json'): Pa
   return packages;
 }
 
+interface LockPackageMeta {
+  version?: string;
+  dev?: boolean;
+  name?: string;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+}
+
+/**
+ * Computes shortest root -> ... -> parent chains (bounded by MAX_LOCKFILE_DEPTH) for transitive
+ * npm packages in package-lock.json v2/v3. Direct dependencies receive undefined.
+ */
+function buildNpmLockChains(
+  entries: Readonly<Record<string, LockPackageMeta>>
+): Map<string, string[]> {
+  const rootMeta = entries[''];
+  const directNames = new Set<string>([
+    ...Object.keys(rootMeta?.dependencies ?? {}),
+    ...Object.keys(rootMeta?.devDependencies ?? {}),
+    ...Object.keys(rootMeta?.optionalDependencies ?? {}),
+  ]);
+
+  // Index packages by name (preferring top-level node_modules/<name>)
+  const versionByName = new Map<string, string>();
+  const depsByName = new Map<string, string[]>();
+  for (const [pkgPath, meta] of Object.entries(entries)) {
+    if (!pkgPath || !meta?.version) continue;
+    const parts = pkgPath.split('node_modules/');
+    const name = meta.name || parts[parts.length - 1];
+    if (!name) continue;
+    if (!versionByName.has(name) || parts.length === 2) {
+      versionByName.set(name, cleanSemver(meta.version));
+    }
+    const childDeps = [
+      ...Object.keys(meta.dependencies ?? {}),
+      ...Object.keys(meta.optionalDependencies ?? {}),
+    ];
+    if (childDeps.length > 0) {
+      const existing = depsByName.get(name);
+      depsByName.set(name, existing ? [...new Set([...existing, ...childDeps])] : childDeps);
+    }
+  }
+
+  // BFS from direct dependencies to compute shortest introducing chain
+  const chainByName = new Map<string, string[]>();
+  const queue: Array<{ name: string; chain: string[] }> = [];
+  for (const direct of directNames) {
+    const ver = versionByName.get(direct);
+    const label = ver ? `${direct}@${ver}` : direct;
+    queue.push({ name: direct, chain: [label] });
+  }
+  const visited = new Set<string>(directNames);
+  let head = 0;
+  while (head < queue.length && visited.size < MAX_PARSED_PACKAGES) {
+    const current = queue[head++];
+    if (current.chain.length >= MAX_LOCKFILE_DEPTH) continue;
+    for (const child of depsByName.get(current.name) ?? []) {
+      if (visited.has(child)) continue;
+      visited.add(child);
+      chainByName.set(child, current.chain);
+      const childVer = versionByName.get(child);
+      const childLabel = childVer ? `${child}@${childVer}` : child;
+      queue.push({ name: child, chain: [...current.chain, childLabel] });
+    }
+  }
+  return chainByName;
+}
+
 // 4. package-lock.json parser (v1, v2, v3)
 export function parsePackageLockJson(
   content: string,
@@ -49,7 +118,7 @@ export function parsePackageLockJson(
 ): ParsedPackage[] {
   const parsed = safeJsonObject<{
     lockfileVersion?: number;
-    packages?: Record<string, { version?: string; dev?: boolean; name?: string }>;
+    packages?: Record<string, LockPackageMeta>;
     dependencies?: Record<
       string,
       { version?: string; dev?: boolean; dependencies?: Record<string, unknown> }
@@ -61,6 +130,7 @@ export function parsePackageLockJson(
 
   // Lockfile v2 / v3
   if (parsed.packages && typeof parsed.packages === 'object') {
+    const chains = buildNpmLockChains(parsed.packages);
     for (const [pkgPath, meta] of Object.entries(parsed.packages)) {
       if (packages.length >= MAX_PARSED_PACKAGES) break;
       if (!pkgPath || !meta?.version) continue;
@@ -71,6 +141,16 @@ export function parsePackageLockJson(
       if (seen.has(key)) continue;
       seen.add(key);
 
+      // Prefer BFS graph chain; fall back to nested node_modules path segments
+      let introducedBy = chains.get(name);
+      if (!introducedBy && parts.length > 2) {
+        const pathParents = parts
+          .slice(1, -1)
+          .map((seg) => seg.replace(/\/$/, ''))
+          .filter(Boolean);
+        if (pathParents.length > 0) introducedBy = pathParents;
+      }
+
       packages.push({
         id: uid('lock'),
         ecosystem: 'npm',
@@ -80,6 +160,7 @@ export function parsePackageLockJson(
         scope: meta.dev ? 'dev' : 'runtime',
         sourceFile: filename,
         sourceType: 'package-lock.json',
+        ...(introducedBy && introducedBy.length > 0 ? { introducedBy } : {}),
       });
     }
     return packages;
@@ -88,11 +169,13 @@ export function parsePackageLockJson(
   // Lockfile v1 recursive tree (depth & count bounded against stack-overflow DoS)
   const walkV1 = (
     deps: Record<string, { version?: string; dev?: boolean; dependencies?: Record<string, unknown> }>,
-    depth: number
+    depth: number,
+    ancestors: readonly string[]
   ) => {
     if (depth > MAX_LOCKFILE_DEPTH || packages.length >= MAX_PARSED_PACKAGES) return;
     for (const [name, meta] of Object.entries(deps)) {
       if (packages.length >= MAX_PARSED_PACKAGES) break;
+      const cleanV = meta?.version ? cleanSemver(meta.version) : '';
       if (meta?.version) {
         const key = `${name}@${meta.version}`;
         if (!seen.has(key)) {
@@ -101,28 +184,31 @@ export function parsePackageLockJson(
             id: uid('lock'),
             ecosystem: 'npm',
             name,
-            version: cleanSemver(meta.version),
+            version: cleanV,
             rawVersion: meta.version,
             scope: meta.dev ? 'dev' : 'runtime',
             sourceFile: filename,
             sourceType: 'package-lock.json',
+            ...(ancestors.length > 0 ? { introducedBy: [...ancestors] } : {}),
           });
         }
       }
       if (meta?.dependencies && typeof meta.dependencies === 'object') {
+        const nextLabel = cleanV ? `${name}@${cleanV}` : name;
         walkV1(
           meta.dependencies as Record<
             string,
             { version?: string; dev?: boolean; dependencies?: Record<string, unknown> }
           >,
-          depth + 1
+          depth + 1,
+          [...ancestors, nextLabel]
         );
       }
     }
   };
 
   if (parsed.dependencies) {
-    walkV1(parsed.dependencies, 0);
+    walkV1(parsed.dependencies, 0, []);
   }
   return packages;
 }

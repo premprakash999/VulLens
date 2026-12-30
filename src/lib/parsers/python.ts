@@ -106,10 +106,13 @@ export function parsePoetryLock(content: string, filename = 'poetry.lock'): Pars
   return packages;
 }
 
-// 28. uv.lock (Python Astral uv TOML lockfile)
+// 28. uv.lock (Python Astral uv TOML lockfile, with transitive dependency chains)
 export function parseUvLock(content: string, filename = 'uv.lock'): ParsedPackage[] {
   const packages: ParsedPackage[] = [];
   const seen = new Set<string>();
+  const depsByName = new Map<string, string[]>();
+  const versionByName = new Map<string, string>();
+  const referenced = new Set<string>();
   const blocks = content.split(/^\[\[package\]\]\s*$/m);
 
   let idx = 0;
@@ -121,9 +124,25 @@ export function parseUvLock(content: string, filename = 'uv.lock'): ParsedPackag
     const name = nameMatch[1].trim();
     const version = cleanSemver(verMatch[1]);
     if (!name || !version) continue;
-    const key = `${name.toLowerCase()}::${version}`;
+    const lowerName = name.toLowerCase();
+    const key = `${lowerName}::${version}`;
     if (seen.has(key)) continue;
     seen.add(key);
+
+    versionByName.set(lowerName, `${name}@${version}`);
+    const depsBlock = block.match(/^\s*dependencies\s*=\s*\[([\s\S]*?)\]/m);
+    if (depsBlock) {
+      const childDeps: string[] = [];
+      for (const m of depsBlock[1].matchAll(/name\s*=\s*"([^"]+)"/g)) {
+        const depLower = m[1].trim().toLowerCase();
+        if (depLower) {
+          childDeps.push(depLower);
+          referenced.add(depLower);
+        }
+      }
+      if (childDeps.length > 0) depsByName.set(lowerName, childDeps);
+    }
+
     packages.push({
       id: `uv-${idx++}-${name}-${version}`,
       ecosystem: 'PyPI',
@@ -133,6 +152,31 @@ export function parseUvLock(content: string, filename = 'uv.lock'): ParsedPackag
       sourceFile: filename,
       sourceType: 'uv.lock',
     });
+  }
+
+  if (depsByName.size > 0) {
+    const roots = packages.filter((p) => !referenced.has(p.name.toLowerCase())).map((p) => p.name.toLowerCase());
+    const chainByName = new Map<string, string[]>();
+    const visited = new Set<string>(roots);
+    const queue: Array<{ name: string; chain: string[] }> = roots.map((r) => ({
+      name: r,
+      chain: [versionByName.get(r) ?? r],
+    }));
+    let head = 0;
+    while (head < queue.length && visited.size < MAX_PARSED_PACKAGES) {
+      const cur = queue[head++];
+      if (cur.chain.length >= 16) continue;
+      for (const child of depsByName.get(cur.name) ?? []) {
+        if (visited.has(child)) continue;
+        visited.add(child);
+        chainByName.set(child, cur.chain);
+        queue.push({ name: child, chain: [...cur.chain, versionByName.get(child) ?? child] });
+      }
+    }
+    for (const pkg of packages) {
+      const chain = chainByName.get(pkg.name.toLowerCase());
+      if (chain && chain.length > 0) pkg.introducedBy = chain;
+    }
   }
 
   return packages;

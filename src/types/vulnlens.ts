@@ -75,6 +75,7 @@ export type SourceFileType =
   | 'Gemfile.lock'
   | 'github-actions'
   | 'mcp-config'
+  | 'ai-artifact'
   | 'Dockerfile'
   | 'container-yaml'
   | 'terraform-hcl'
@@ -138,6 +139,8 @@ export interface ParsedPackage {
   lineNumber?: number;
   resolvedFromProperty?: string;
   stageName?: string;
+  /** Ordered transitive dependency path (direct parent -> ... -> immediate parent) that introduced this package. */
+  introducedBy?: readonly string[];
 }
 
 export interface ServiceNowVitRecord {
@@ -258,6 +261,8 @@ export interface CorrelatedFinding {
   affectedRange?: string;
   manifestSource?: string;
   artifactSource?: string;
+  /** Ordered transitive dependency path (direct parent -> ... -> immediate parent) that introduced this package. */
+  introducedBy?: readonly string[];
   lifecycleState: LifecycleState;
   severity: Severity;
   cvssScore: number;

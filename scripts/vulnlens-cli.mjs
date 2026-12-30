@@ -19,6 +19,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { assessRepoFinding, formatAivssScore, parseAivssVector, resolveAgenticProfile } from '@/src/lib/aivss';
+import {
+  buildBaselineDocument,
+  parseBaselineDocument,
+  partitionFindingsByBaseline,
+} from '@/src/lib/baseline';
 import { correlateWorkspaceFindings } from '@/src/lib/correlation-engine';
 import { parseSingleDocument } from '@/src/lib/document-service';
 import { hydrateFindingsWithLiveEpss } from '@/src/lib/epss-client';
@@ -35,6 +40,7 @@ import { matchBundledAdvisories, packageKey, queryVulnerabilitiesForPackages } f
 import { DEFAULT_POLICY, evaluatePolicy, parsePolicyConfig } from '@/src/lib/policy-engine';
 import { MAX_LOCAL_FILE_BYTES, safeJsonParse, sanitizeTriageNotesMap } from '@/src/lib/sanitize';
 import { buildUpgradeCommands, buildUpgradePlan } from '@/src/lib/upgrade-planner';
+import { buildOpenVexDocument, parseVexDocumentToTriageNotes } from '@/src/lib/vex-governance';
 
 const argv = process.argv.slice(2);
 if (argv.includes('--help') || argv.includes('-h')) {
@@ -43,9 +49,11 @@ if (argv.includes('--help') || argv.includes('-h')) {
 Usage:
   npm run cli -- [--root DIR | --repo owner/repo [--branch B] | FILE...]
                  [--threshold 8.0] [--policy policy.json] [--triage notes.json]
+                 [--baseline .vulnlens-baseline.json] [--write-baseline FILE]
+                 [--vex .vulnlens-vex.json]
                  [--agentic-profile AIVSS:1.0/LC:I/CP:C/AP:C/RH:N/ES:W]
                  [--aivss-threshold 9.0]   (0 turns the AIVSS gate off)
-                 [--offline] [--format md|json|sarif|vex|csv|upgrade]
+                 [--offline] [--format md|json|sarif|vex|openvex|csv|upgrade]
                  [--out FILE] [--out-sarif FILE] [--out-summary FILE]
                  [--out-workspace FILE] [--no-fail]
                  [--with-tests] [--shell bash|powershell]
@@ -61,6 +69,9 @@ const VALUE_FLAGS = new Set([
   '--threshold',
   '--policy',
   '--triage',
+  '--baseline',
+  '--write-baseline',
+  '--vex',
   '--agentic-profile',
   '--aivss-threshold',
   '--format',
@@ -201,12 +212,32 @@ function loadTriageNotes(filePath) {
 
 /** Strategy map for CLI output formats (all sharing the same evaluated context). */
 const OUTPUT_FORMATTERS = Object.freeze({
-  json: ({ result, findings, triageNotes, agenticProfile }) =>
-    JSON.stringify({ policy: result, findings, triageNotes, ...(agenticProfile ? { agenticProfile } : {}) }, null, 2),
+  json: ({ result, findings, triageNotes, agenticProfile, baselineDelta }) =>
+    JSON.stringify(
+      {
+        policy: result,
+        findings,
+        triageNotes,
+        ...(agenticProfile ? { agenticProfile } : {}),
+        ...(baselineDelta
+          ? {
+              baseline: {
+                newCount: baselineDelta.newFindings.length,
+                baselinedCount: baselineDelta.baselinedFindings.length,
+                resolvedCount: baselineDelta.resolvedFingerprints.length,
+              },
+            }
+          : {}),
+      },
+      null,
+      2
+    ),
   sarif: ({ findings, triageNotes, agenticProfile }) =>
     JSON.stringify(buildSarifReportPayload(findings, triageNotes, agenticProfile), null, 2),
   vex: ({ packages, findings, triageNotes, agenticProfile }) =>
     JSON.stringify(buildCycloneDxSbomVexPayload(packages, findings, triageNotes, agenticProfile), null, 2),
+  openvex: ({ findings, triageNotes }) =>
+    JSON.stringify(buildOpenVexDocument(findings, triageNotes), null, 2),
   csv: ({ findings, triageNotes, agenticProfile }) =>
     buildFindingsCsvString(findings, triageNotes, agenticProfile),
   upgrade: ({ findings, packages, triageNotes }) => {
@@ -216,8 +247,8 @@ const OUTPUT_FORMATTERS = Object.freeze({
       withTests: argv.includes('--with-tests'),
     });
   },
-  md: ({ result, findings, docCount, pkgCount, agenticProfile }) =>
-    renderSummary(result, findings, docCount, pkgCount, agenticProfile),
+  md: ({ result, findings, docCount, pkgCount, agenticProfile, baselineDelta }) =>
+    renderSummary(result, findings, docCount, pkgCount, agenticProfile, baselineDelta),
 });
 
 async function main() {
@@ -291,8 +322,39 @@ async function main() {
       `[VulnLens] Warning: the AIVSS gate (max ${policy.maxAivssThreshold}) is inactive without --agentic-profile.`
     );
   }
-  const triageNotes = loadTriageNotes(opt('--triage'));
-  const result = evaluatePolicy(findings, triageNotes, policy, undefined, agenticProfile);
+
+  // Merge repo-checked-in VEX waivers (.vulnlens-vex.json) + explicit --triage notes
+  let vexNotes = {};
+  const explicitVex = opt('--vex');
+  const autoVexPath = path.join(ROOT, '.vulnlens-vex.json');
+  const vexPathToLoad = explicitVex
+    ? path.resolve(CWD, explicitVex)
+    : fs.existsSync(autoVexPath)
+    ? autoVexPath
+    : '';
+  if (vexPathToLoad) {
+    vexNotes = parseVexDocumentToTriageNotes(fs.readFileSync(vexPathToLoad, 'utf8'), findings);
+  }
+  const triageNotes = { ...vexNotes, ...loadTriageNotes(opt('--triage')) };
+
+  // Optional PR Delta Baseline: evaluatePolicy gates only net-new findings
+  const writeBaselinePath = opt('--write-baseline');
+  if (writeBaselinePath) {
+    fs.writeFileSync(
+      safeOutputPath(writeBaselinePath),
+      JSON.stringify(buildBaselineDocument(findings, label), null, 2) + '\n'
+    );
+  }
+  const baselinePath = opt('--baseline');
+  let baselineDelta = null;
+  let evaluatedFindings = findings;
+  if (baselinePath) {
+    const baselineDoc = parseBaselineDocument(fs.readFileSync(path.resolve(CWD, baselinePath), 'utf8'));
+    baselineDelta = partitionFindingsByBaseline(findings, baselineDoc);
+    evaluatedFindings = baselineDelta.newFindings;
+  }
+
+  const result = evaluatePolicy(evaluatedFindings, triageNotes, policy, undefined, agenticProfile);
 
   const format = opt('--format', 'md');
   const formatter = OUTPUT_FORMATTERS[format];
@@ -301,10 +363,11 @@ async function main() {
   }
   const output = formatter({
     result,
-    findings,
+    findings: evaluatedFindings,
     packages,
     triageNotes,
     agenticProfile,
+    baselineDelta,
     docCount: documents.length,
     pkgCount: packages.length,
   });
@@ -317,7 +380,7 @@ async function main() {
   if (outSummary) {
     fs.writeFileSync(
       safeOutputPath(outSummary),
-      renderSummary(result, findings, documents.length, packages.length, agenticProfile) + '\n'
+      renderSummary(result, evaluatedFindings, documents.length, packages.length, agenticProfile, baselineDelta) + '\n'
     );
   }
 
@@ -325,7 +388,7 @@ async function main() {
   if (outSarif) {
     fs.writeFileSync(
       safeOutputPath(outSarif),
-      JSON.stringify(buildSarifReportPayload(findings, triageNotes, agenticProfile), null, 2) + '\n'
+      JSON.stringify(buildSarifReportPayload(evaluatedFindings, triageNotes, agenticProfile), null, 2) + '\n'
     );
   }
 
@@ -349,18 +412,25 @@ async function main() {
     fs.writeFileSync(safeOutputPath(outWorkspace), JSON.stringify(snapshot, null, 2));
   }
 
-  console.error(`[VulnLens] ${documents.length} manifest(s), ${packages.length} package(s), ${findings.length} finding(s) — policy ${result.status}`);
+  const deltaLabel = baselineDelta
+    ? ` (${baselineDelta.newFindings.length} new, ${baselineDelta.baselinedFindings.length} baselined, ${baselineDelta.resolvedFingerprints.length} resolved)`
+    : '';
+  console.error(`[VulnLens] ${documents.length} manifest(s), ${packages.length} package(s), ${findings.length} finding(s)${deltaLabel} — policy ${result.status}`);
   if (result.status === 'FAIL' && !NO_FAIL) process.exit(1);
 }
 
-function renderSummary(result, findings, docCount, pkgCount, agenticProfile) {
+function renderSummary(result, findings, docCount, pkgCount, agenticProfile, baselineDelta) {
   const parsedAgentic = resolveAgenticProfile(agenticProfile);
   const gate = result.status === 'FAIL' ? `BREACHED (${result.violations.length} violation(s))` : result.status === 'WARN' ? 'PASSED with warnings' : 'PASSED';
   return [
     '## VulnLens Security Report',
     '',
     `- **Manifests scanned:** ${docCount} (${pkgCount} packages)`,
-    `- **Findings:** ${findings.length}`,
+    `- **Findings:** ${findings.length}${
+      baselineDelta
+        ? ` new (${baselineDelta.baselinedFindings.length} baselined, ${baselineDelta.resolvedFingerprints.length} resolved)`
+        : ''
+    }`,
     `- **Policy gate (${escapeMarkdownCell(result.policyName)}):** ${gate}`,
     ...(parsedAgentic && agenticProfile
       ? [`- **OWASP AIVSS v1.0 Profile:** \`${escapeMarkdownCell(agenticProfile.vector)}\``]

@@ -2,25 +2,36 @@
 import { cleanSemver, MAX_PARSED_PACKAGES, uid } from '@/src/lib/parsers/shared';
 import type { ParsedPackage } from '@/src/types/vulnlens';
 
-// 11. Rust Cargo.lock parser
+// 11. Rust Cargo.lock parser (with transitive dependency chains)
 export function parseCargoLock(content: string, filename = 'Cargo.lock'): ParsedPackage[] {
   const packages: ParsedPackage[] = [];
   const seen = new Set<string>();
+  const depsByName = new Map<string, string[]>();
+  const versionByName = new Map<string, string>();
+  const referenced = new Set<string>();
   const lines = content.split(/\r?\n/);
   let curName = '';
   let curVersion = '';
+  let curDeps: string[] = [];
   let inPackage = false;
+  let inDepsArray = false;
 
   const flush = () => {
     if (inPackage && curName && curVersion && packages.length < MAX_PARSED_PACKAGES) {
+      const cleanV = cleanSemver(curVersion);
       const key = `${curName}@${curVersion}`;
       if (!seen.has(key)) {
         seen.add(key);
+        versionByName.set(curName, cleanV);
+        if (curDeps.length > 0) {
+          depsByName.set(curName, curDeps);
+          for (const dep of curDeps) referenced.add(dep);
+        }
         packages.push({
           id: uid('rs'),
           ecosystem: 'crates.io',
           name: curName,
-          version: cleanSemver(curVersion),
+          version: cleanV,
           rawVersion: curVersion,
           scope: 'runtime',
           sourceFile: filename,
@@ -30,6 +41,8 @@ export function parseCargoLock(content: string, filename = 'Cargo.lock'): Parsed
     }
     curName = '';
     curVersion = '';
+    curDeps = [];
+    inDepsArray = false;
   };
 
   for (const rawLine of lines) {
@@ -46,6 +59,13 @@ export function parseCargoLock(content: string, filename = 'Cargo.lock'): Parsed
       continue;
     }
     if (!inPackage) continue;
+    if (inDepsArray) {
+      for (const m of line.matchAll(/"([A-Za-z0-9_-]+)(?:\s+[^"]*)?"/g)) {
+        curDeps.push(m[1]);
+      }
+      if (line.includes(']')) inDepsArray = false;
+      continue;
+    }
     const nameMatch = line.match(/^name\s*=\s*"([^"]+)"/);
     if (nameMatch) {
       curName = nameMatch[1];
@@ -54,9 +74,44 @@ export function parseCargoLock(content: string, filename = 'Cargo.lock'): Parsed
     const verMatch = line.match(/^version\s*=\s*"([^"]+)"/);
     if (verMatch) {
       curVersion = verMatch[1];
+      continue;
+    }
+    if (/^dependencies\s*=\s*\[/.test(line)) {
+      for (const m of line.matchAll(/"([A-Za-z0-9_-]+)(?:\s+[^"]*)?"/g)) {
+        curDeps.push(m[1]);
+      }
+      if (!line.includes(']')) inDepsArray = true;
     }
   }
   flush();
+
+  // BFS from root crates (crates not referenced by any other crate) to populate introducedBy
+  if (depsByName.size > 0) {
+    const roots = packages.filter((p) => !referenced.has(p.name)).map((p) => p.name);
+    const chainByName = new Map<string, string[]>();
+    const visited = new Set<string>(roots);
+    const queue: Array<{ name: string; chain: string[] }> = roots.map((r) => {
+      const ver = versionByName.get(r);
+      return { name: r, chain: [ver ? `${r}@${ver}` : r] };
+    });
+    let head = 0;
+    while (head < queue.length && visited.size < MAX_PARSED_PACKAGES) {
+      const cur = queue[head++];
+      if (cur.chain.length >= 16) continue;
+      for (const child of depsByName.get(cur.name) ?? []) {
+        if (visited.has(child)) continue;
+        visited.add(child);
+        chainByName.set(child, cur.chain);
+        const ver = versionByName.get(child);
+        queue.push({ name: child, chain: [...cur.chain, ver ? `${child}@${ver}` : child] });
+      }
+    }
+    for (const pkg of packages) {
+      const chain = chainByName.get(pkg.name);
+      if (chain && chain.length > 0) pkg.introducedBy = chain;
+    }
+  }
+
   return packages;
 }
 

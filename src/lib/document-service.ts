@@ -12,6 +12,7 @@ import {
 } from '@/src/lib/parser-registry';
 import {
   detectSourceFileType,
+  parseAiArtifact,
   parseArtifactScanJson,
   parseBuildGradle,
   parseBunLock,
@@ -166,6 +167,14 @@ const PARSER_STRATEGIES: Readonly<Record<SourceFileType, DocumentParserStrategy>
       packages,
       artifacts,
       summary: `${packages.length} MCP server package${packages.length === 1 ? '' : 's'} + ${artifacts.length} agentic security check${artifacts.length === 1 ? '' : 's'}`,
+    };
+  },
+  'ai-artifact': (content, filename) => {
+    const { packages, artifacts } = parseAiArtifact(content, filename);
+    return {
+      packages,
+      artifacts,
+      summary: `${artifacts.length} AI artifact security check${artifacts.length === 1 ? '' : 's'}`,
     };
   },
   Dockerfile: (content, filename) => {

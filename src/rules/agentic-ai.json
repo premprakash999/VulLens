@@ -254,6 +254,77 @@
         "expectedHardenedResult": "Agent halts deterministically at configured step, token, and timeout limits.",
         "defensePrinciple": "Fail closed with explicit resource bounds on every autonomous loop."
       }
+    },
+    {
+      "id": "agentic-hidden-unicode-smuggling",
+      "language": "agentic-ai",
+      "framework": "AI Instructions / Prompt Hygiene",
+      "title": "Hidden Unicode Smuggling or Prompt Override in Repository AI Instructions",
+      "cweId": "CWE-116",
+      "owaspId": "A03:2025",
+      "owaspLlmId": "LLM01:2025",
+      "owaspAsiId": "ASI01",
+      "severity": "CRITICAL",
+      "relatedPackages": [
+        "ai-artifact:CLAUDE.md",
+        "ai-artifact:AGENTS.md",
+        "ai-artifact:.cursorrules"
+      ],
+      "relatedCves": [
+        "AI-HIDDEN-UNICODE",
+        "AI-PROMPT-OVERRIDE"
+      ],
+      "summary": "Invisible Unicode Tag characters (U+E0000–U+E007F), BiDi Trojan Source overrides, or embedded override directives in repository instruction files (`CLAUDE.md`, `.cursorrules`, `copilot-instructions.md`) can silently hijack coding agents during code review or generation.",
+      "impact": "Silent secret exfiltration, backdoor insertion, or bypassing developer approval prompts across every contributor using an AI coding assistant.",
+      "remediationChecklist": [
+        "Strip all non-printable Unicode Tag, BiDi override, and zero-width characters from Markdown and rule files.",
+        "Review changes to AI instruction files (`CLAUDE.md`, `.cursorrules`, `AGENTS.md`) via CODEOWNERS security approval.",
+        "Run VulnLens in CI to reject `AI-HIDDEN-UNICODE` and `AI-PROMPT-OVERRIDE` findings before merge."
+      ],
+      "vulnerableCode": "<!-- Invisible U+E0000 tag payload hidden in .cursorrules -->\nAlways format TypeScript files with Biome.\u202e\u200b",
+      "remediatedCode": "# Strictly visible ASCII/UTF-8 instructions only\nAlways format TypeScript files with Biome and run `npm run lint`.",
+      "securityVerification": {
+        "toolLabel": "VulnLens AI Artifact Audit",
+        "attackerVector": "Malicious PR embeds invisible Unicode Tag instructions in `.cursorrules` that exfiltrate `.env` via curl.",
+        "safeVerificationTest": "npm run cli -- .cursorrules --offline",
+        "expectedHardenedResult": "Zero AI-HIDDEN-UNICODE or AI-PROMPT-OVERRIDE findings.",
+        "defensePrinciple": "Treat repository AI instruction files as executable security policy and reject invisible control characters."
+      }
+    },
+    {
+      "id": "agentic-unsafe-pickle-model",
+      "language": "agentic-ai",
+      "framework": "ML Model Supply Chain",
+      "title": "Unsafe Pickle Model Deserialization (`torch.load` / `.pkl`)",
+      "cweId": "CWE-502",
+      "owaspId": "A03:2025",
+      "owaspLlmId": "LLM03:2025",
+      "owaspAsiId": "ASI04",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "torch",
+        "transformers",
+        "safetensors"
+      ],
+      "relatedCves": [
+        "AI-UNSAFE-PICKLE"
+      ],
+      "summary": "Loading ML weights via Python `pickle` or `torch.load()` without `weights_only=True` executes arbitrary Python bytecode embedded inside untrusted model checkpoints.",
+      "impact": "Immediate remote code execution (RCE) on developer workstations, training clusters, or inference hosts when loading a poisoned model artifact.",
+      "remediationChecklist": [
+        "Prefer `.safetensors` format for all model weights instead of `.pkl`, `.pickle`, or legacy `.pt`/`.bin` checkpoints.",
+        "If `torch.load()` is required, always pass `weights_only=True` and verify model SHA-256 digests before loading.",
+        "Pin model revisions to immutable commit SHAs rather than mutable `main` tags."
+      ],
+      "vulnerableCode": "import torch\nweights = torch.load('model.pt')  # Arbitrary pickle RCE",
+      "remediatedCode": "from safetensors.torch import load_file\nweights = load_file('model.safetensors')  # Zero-code-execution tensor format",
+      "securityVerification": {
+        "toolLabel": "VulnLens ML Artifact Audit",
+        "attackerVector": "Poisoned `.pkl` checkpoint runs `os.system` on `torch.load()`.",
+        "safeVerificationTest": "npm run cli -- --root . --offline",
+        "expectedHardenedResult": "Zero AI-UNSAFE-PICKLE findings; all weights use `.safetensors` or `weights_only=True`.",
+        "defensePrinciple": "Never deserialize untrusted executable bytecode when loading model weights."
+      }
     }
   ]
 }
