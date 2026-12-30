@@ -23,6 +23,14 @@ inputs:
     description: 'Optional CVSS threshold override (0.0–10.0).'
     required: false
     default: ''
+  agentic-profile:
+    description: 'Optional OWASP AIVSS v1.0 Agentic AI profile vector, e.g. AIVSS:1.0/LC:I/CP:C/AP:C/RH:N/ES:W. Adds AIVSS scores to reports and enables the AIVSS gate.'
+    required: false
+    default: ''
+  aivss-threshold:
+    description: 'Optional OWASP AIVSS gate override (0.1–10.0; 0 turns it off). Needs agentic-profile.'
+    required: false
+    default: ''
   offline:
     description: 'Set to "true" to enforce Air-Gapped offline correlation using bundled advisories only.'
     required: false
@@ -88,6 +96,8 @@ runs:
         INPUT_POLICY: ${{ inputs.policy }}
         INPUT_TRIAGE: ${{ inputs.triage }}
         INPUT_THRESHOLD: ${{ inputs.threshold }}
+        INPUT_AGENTIC_PROFILE: ${{ inputs.agentic-profile }}
+        INPUT_AIVSS_THRESHOLD: ${{ inputs.aivss-threshold }}
         INPUT_OFFLINE: ${{ inputs.offline }}
         INPUT_FORMAT: ${{ inputs.format }}
         INPUT_OUT: ${{ inputs.out }}
@@ -102,6 +112,8 @@ runs:
         if [ -n "${INPUT_POLICY}" ]; then ARGS+=(--policy "${INPUT_POLICY}"); fi
         if [ -n "${INPUT_TRIAGE}" ]; then ARGS+=(--triage "${INPUT_TRIAGE}"); fi
         if [ -n "${INPUT_THRESHOLD}" ]; then ARGS+=(--threshold "${INPUT_THRESHOLD}"); fi
+        if [ -n "${INPUT_AGENTIC_PROFILE}" ]; then ARGS+=(--agentic-profile "${INPUT_AGENTIC_PROFILE}"); fi
+        if [ -n "${INPUT_AIVSS_THRESHOLD}" ]; then ARGS+=(--aivss-threshold "${INPUT_AIVSS_THRESHOLD}"); fi
         if [ "${INPUT_OFFLINE}" = "true" ]; then ARGS+=(--offline); fi
         if [ -n "${INPUT_OUT}" ]; then ARGS+=(--out "${INPUT_OUT}"); fi
 
