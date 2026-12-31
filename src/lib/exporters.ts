@@ -579,7 +579,7 @@ export function buildSarifReportPayload(
           driver: {
             name: 'VulnLens',
             informationUri: 'https://github.com/stackguard-gman/VulLens',
-            version: '2.2.0',
+            version: '2.3.0',
             rules: Array.from(rulesMap.values()),
           },
         },
@@ -790,7 +790,7 @@ export function buildCycloneDxSbomVexPayload(
           {
             type: 'application',
             name: 'VulnLens',
-            version: '2.2.0',
+            version: '2.3.0',
           },
         ],
       },

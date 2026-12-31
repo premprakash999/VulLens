@@ -48,6 +48,9 @@ jobs:
       - name: Automated parser, PAT & security unit tests (with coverage gate)
         run: npm run test:coverage
 
+      - name: Enterprise stress & load benchmark (20,000 packages)
+        run: npm run test:stress
+
       - name: Rust WASM engine unit tests
         run: cargo test --locked --manifest-path rust-engine/Cargo.toml
 

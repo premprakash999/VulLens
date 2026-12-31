@@ -40,7 +40,6 @@ import type {
   RadarEcosystem,
   RadarVulnerability,
   RefreshIntervalMinutes,
-  Severity,
   TechStackProfile,
 } from '@/src/types/vulnlens';
 
