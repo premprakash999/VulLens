@@ -396,6 +396,7 @@ export interface PolicyConfig {
   readonly blockOnMcpSecrets?: boolean;
   readonly blockOnUnpinnedMcp?: boolean;
   readonly blockOnInsecureMcpTransport?: boolean;
+  readonly blockOnImmediatePqcCrypto?: boolean;
   readonly ignoreDevDependencies: boolean;
   readonly respectValidWaivers: boolean;
 }
@@ -409,6 +410,7 @@ export interface PolicyViolation {
     | 'UNPINNED_ACTION'
     | 'EOL_BASE_IMAGE'
     | 'MCP_SECURITY'
+    | 'PQC_CRYPTO'
     | 'EXPIRED_WAIVER';
   readonly findingId: string;
   readonly cveId: string;

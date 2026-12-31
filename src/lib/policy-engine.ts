@@ -20,6 +20,7 @@ export const DEFAULT_POLICY: PolicyConfig = {
   blockOnMcpSecrets: false,
   blockOnUnpinnedMcp: false,
   blockOnInsecureMcpTransport: false,
+  blockOnImmediatePqcCrypto: false,
   ignoreDevDependencies: true,
   respectValidWaivers: true,
 };
@@ -65,6 +66,10 @@ export function parsePolicyConfig(raw: unknown): PolicyConfig {
     blockOnInsecureMcpTransport: bool(
       'blockOnInsecureMcpTransport',
       DEFAULT_POLICY.blockOnInsecureMcpTransport ?? false
+    ),
+    blockOnImmediatePqcCrypto: bool(
+      'blockOnImmediatePqcCrypto',
+      DEFAULT_POLICY.blockOnImmediatePqcCrypto ?? false
     ),
     ignoreDevDependencies: bool('ignoreDevDependencies', DEFAULT_POLICY.ignoreDevDependencies),
     respectValidWaivers: bool('respectValidWaivers', DEFAULT_POLICY.respectValidWaivers),
@@ -150,6 +155,12 @@ export function evaluatePolicy(
     }
     if (policy.blockOnInsecureMcpTransport && upperId === 'MCP-INSECURE-TRANSPORT') {
       add('MCP_SECURITY', `Plaintext HTTP transport configured for remote MCP server (${f.packageName})`);
+    }
+    if (policy.blockOnImmediatePqcCrypto && upperId === 'PQC-IMMEDIATE-MITIGATION') {
+      add(
+        'PQC_CRYPTO',
+        `Deprecated cryptography requiring immediate mitigation per NSA/CISA Dec 2026 (${f.packageName})`
+      );
     }
   }
 

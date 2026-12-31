@@ -2,6 +2,7 @@ import { BASE_IMAGE_RISK_POLICIES, BUNDLED_OSV_ADVISORIES } from '@/src/data/bun
 import { BUNDLED_CISA_KEV_CATALOG } from '@/src/data/cisa-kev-snapshot';
 import { calculateCvssBaseScore } from '@/src/lib/cvss';
 import { packageKey } from '@/src/lib/osv-client';
+import { detectPqcPackage } from '@/src/lib/pqc-audit';
 import {
   compareVersions,
   extractFixedVersionFromEvents,
@@ -762,6 +763,54 @@ export function correlateWorkspaceFindings(params: {
         rationale:
           policy?.rationale || 'Pin to an actively supported minimal LTS or distroless image tag.',
       },
+    });
+  }
+
+  // 5. Evaluate NSA / CISA / NIST Dec 31, 2026 PQC Transition & Deprecated Cryptographic Systems
+  for (const pkg of codePackages) {
+    const pqc = detectPqcPackage(pkg);
+    if (!pqc) continue;
+    const dedupeKey = `${pkg.ecosystem}::${pkg.name.toLowerCase()}::${pqc.advisoryId}`;
+    if (findingKeySet.has(dedupeKey)) continue;
+    findingKeySet.add(dedupeKey);
+
+    const cweIds = ['CWE-327'];
+    const { owaspCategory, owaspName, owaspAsvs } = mapCweToOwasp(cweIds);
+    findings.push({
+      id: `fnd-pqc-${pkg.ecosystem.toLowerCase()}-${pqc.advisoryId}-${pkg.name.replace(/[^a-z0-9]/gi, '_')}`,
+      advisoryId: pqc.advisoryId,
+      cveId: pqc.advisoryId,
+      aliases: [],
+      title:
+        pqc.tier === 'IMMEDIATE'
+          ? `Immediate Crypto Mitigation Required: ${pkg.name} (${pqc.algorithmFamily})`
+          : `NIST 2027 Curve Cutoff: ${pkg.name} (${pqc.algorithmFamily})`,
+      summary: pqc.plainSummary,
+      ecosystem: pkg.ecosystem,
+      packageName: pkg.name,
+      scope: pkg.scope,
+      manifestVersion: pkg.version,
+      fixedVersion: pqc.recommendedReplacement,
+      manifestSource: pkg.sourceFile,
+      ...(pkg.introducedBy && pkg.introducedBy.length > 0 ? { introducedBy: pkg.introducedBy } : {}),
+      lifecycleState: 'PREDICTED_EARLY',
+      severity: pqc.severity,
+      cvssScore: pqc.cvssScore,
+      cvssSource: 'ESTIMATED',
+      cweIds,
+      owaspCategory,
+      owaspName,
+      owaspAsvs,
+      advisorySource: 'BUNDLED_SNAPSHOT',
+      references: [
+        { type: 'ADVISORY', url: 'https://csrc.nist.gov/projects/post-quantum-cryptography' },
+      ],
+      matchedRuleId: pqc.matchedRuleId,
+      ...resolveFindingLifecycleMetrics({
+        lifecycleState: 'PREDICTED_EARLY',
+        currentVersion: pkg.version,
+        fixedVersion: pqc.recommendedReplacement,
+      }),
     });
   }
 

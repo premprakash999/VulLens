@@ -162,6 +162,107 @@
         "expectedHardenedResult": "Label renders literally as escaped text \"<b>bold-canary</b>\" and the javascript: link is omitted (never rendered as clickable href).",
         "defensePrinciple": "Use framework-escaped text bindings, explicit https:/http: URL protocol allowlists, and a strict CSP header."
       }
+    },
+    {
+      "id": "pqc-immediate-deprecated-crypto",
+      "language": "typescript-node",
+      "framework": "Post-Quantum Cryptography (NSA / CISA / NIST)",
+      "title": "Deprecated Asymmetric Cryptography Requiring Immediate Mitigation (DSA / DH / Pairing)",
+      "cweId": "CWE-327",
+      "owaspId": "A04:2025",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "@noble/bls12-381",
+        "@chainsafe/blst",
+        "@chainsafe/bls",
+        "mcl-wasm",
+        "bls-eth-wasm",
+        "py-ecc",
+        "blspy",
+        "blst",
+        "bls12_381",
+        "ark-bls12-381",
+        "ark-bn254",
+        "pairing",
+        "bn254",
+        "bls-signatures",
+        "dsa.js",
+        "dsa",
+        "diffie-hellman",
+        "create-ecdh",
+        "pydh"
+      ],
+      "relatedCves": ["PQC-IMMEDIATE-MITIGATION"],
+      "summary": "NSA, CISA, and NIST recommend immediate mitigation of DSA, legacy Diffie-Hellman / MQV, and elliptic-curve pairing cryptography (such as BLS12-381 and BN254) because they are disallowed for new uses and vulnerable to harvest-now, decrypt-later quantum attacks.",
+      "impact": "Long-lived keys, signatures, and encrypted payloads protected by deprecated asymmetric algorithms can be forged or retroactively decrypted as quantum capabilities mature.",
+      "remediationChecklist": [
+        "Inventory every key exchange and signing callsite using DSA, legacy DH/MQV, or pairing curves in your CBOM.",
+        "Replace key agreement with NIST FIPS 203 (ML-KEM-1024) or hybrid X25519MLKEM768 / P-384+ML-KEM-1024.",
+        "Replace digital signatures with NIST FIPS 204 (ML-DSA-87) or FIPS 205 (SLH-DSA), or CNSA 2.0-compliant ECDSA P-384 during transition.",
+        "Enable crypto-agility by abstracting algorithm selection behind configuration so keys can rotate without code rewrites."
+      ],
+      "vulnerableCode": "// Deprecated: legacy Diffie-Hellman / pairing-based cryptography\nimport { createDiffieHellman } from 'diffie-hellman';\n\nexport function deriveSharedSecret(peerPublicKey: Buffer): Buffer {\n  const dh = createDiffieHellman(2048);\n  dh.generateKeys();\n  return dh.computeSecret(peerPublicKey);\n}",
+      "remediatedCode": "// PQC-ready: NIST FIPS 203 (ML-KEM) key encapsulation with crypto-agile wrapper\nimport { ml_kem1024 } from '@noble/post-quantum/ml-kem';\n\nexport function encapsulateSharedSecret(peerPublicKey: Uint8Array) {\n  // Produces quantum-resistant cipherText + sharedSecret\n  return ml_kem1024.encapsulate(peerPublicKey);\n}",
+      "manifestUpgrade": {
+        "filename": "package.json",
+        "before": "\"diffie-hellman\": \"^5.0.3\"",
+        "after": "\"@noble/post-quantum\": \"^0.4.1\""
+      },
+      "securityVerification": {
+        "toolLabel": "CycloneDX 1.6 CBOM & TLS/Crypto Inventory Check",
+        "attackerVector": "Adversaries record encrypted traffic or long-lived signed artifacts today ('harvest-now, decrypt-later') to break deprecated DSA/DH/pairing schemes.",
+        "safeVerificationTest": "Export CycloneDX 1.6 SBOM/CBOM from VulnLens and verify zero runtime components carry vulnlens:pqcTier = IMMEDIATE.",
+        "expectedHardenedResult": "All key exchange and signing paths use NIST FIPS 203/204/205 (ML-KEM / ML-DSA / SLH-DSA) or hybrid PQC schemes with crypto-agile key rotation.",
+        "defensePrinciple": "Eliminate deprecated asymmetric primitives immediately and adopt NIST standardized post-quantum algorithms (FIPS 203/204/205)."
+      }
+    },
+    {
+      "id": "pqc-curve-2027-migration",
+      "language": "typescript-node",
+      "framework": "Post-Quantum Cryptography (NSA / CISA / NIST)",
+      "title": "Sub-384-Bit Elliptic Curve Migration Plan (P-256 / Ed25519 / secp256k1)",
+      "cweId": "CWE-327",
+      "owaspId": "A04:2025",
+      "severity": "MEDIUM",
+      "relatedPackages": [
+        "@noble/ed25519",
+        "@noble/secp256k1",
+        "tweetnacl",
+        "ed25519",
+        "elliptic",
+        "secp256k1",
+        "supercop.js",
+        "pynacl",
+        "ecdsa",
+        "starkbank-ecdsa",
+        "ed25519-dalek",
+        "x25519-dalek",
+        "p256",
+        "k256"
+      ],
+      "relatedCves": ["PQC-CURVE-2027"],
+      "summary": "Elliptic curves below 384 bits (P-256, Ed25519, secp256k1) are deprecated by NSA/CISA/NIST and scheduled to be disallowed for new digital signatures and key exchange after December 31, 2027 (with Chrome P-256 CA distrust beginning March 15, 2027).",
+      "impact": "Systems relying on sub-384-bit curves face upcoming browser/CA distrust, compliance failures, and insufficient quantum security margins for long-lived identities.",
+      "remediationChecklist": [
+        "Plan migration away from P-256, Ed25519, and secp256k1 before the December 31, 2027 cutoff.",
+        "Adopt NIST FIPS 204 (ML-DSA-65/87) or FIPS 205 (SLH-DSA) for new signing keys, or P-384 as an interim bridge.",
+        "For TLS and key exchange, enable hybrid ML-KEM (X25519MLKEM768 or SecP384r1MLKEM1024).",
+        "Track remaining sub-384-bit curve dependencies using VulnLens CycloneDX 1.6 CBOM exports."
+      ],
+      "vulnerableCode": "// Deprecated for new signatures after Dec 31, 2027\nimport * as ed from '@noble/ed25519';\n\nexport async function signRelease(msg: Uint8Array, privKey: Uint8Array) {\n  return ed.signAsync(msg, privKey);\n}",
+      "remediatedCode": "// PQC-ready: NIST FIPS 204 (ML-DSA-87) digital signatures\nimport { ml_dsa87 } from '@noble/post-quantum/ml-dsa';\n\nexport function signRelease(msg: Uint8Array, secretKey: Uint8Array): Uint8Array {\n  return ml_dsa87.sign(secretKey, msg);\n}",
+      "manifestUpgrade": {
+        "filename": "package.json",
+        "before": "\"@noble/ed25519\": \"^2.2.3\"",
+        "after": "\"@noble/post-quantum\": \"^0.4.1\""
+      },
+      "securityVerification": {
+        "toolLabel": "CycloneDX 1.6 CBOM & PQC Readiness Audit",
+        "attackerVector": "Reliance on sub-384-bit elliptic curves leaves long-lived signing keys and certificates exposed to CA distrust (Mar 2027) and quantum transition cutoffs (Dec 2027).",
+        "safeVerificationTest": "Run `vulnlens-scan` and inspect CycloneDX 1.6 CBOM properties for vulnlens:pqcTier = CURVE_2027.",
+        "expectedHardenedResult": "New signing and key-exchange paths use ML-DSA / SLH-DSA / ML-KEM (or hybrid equivalents), with documented migration timelines for legacy verifiers.",
+        "defensePrinciple": "Transition from sub-384-bit elliptic curves to NIST PQC standards well ahead of the 2027 compliance and browser-trust deadlines."
+      }
     }
   ]
 }

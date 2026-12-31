@@ -1,5 +1,6 @@
 import { agenticRoleOf, detectAgenticComponents } from '@/src/lib/agentic-detection';
 import { assessRepoFinding, formatAivssScore, resolveAgenticProfile } from '@/src/lib/aivss';
+import { detectPqcPackage } from '@/src/lib/pqc-audit';
 import type {
   AgenticProfileSetting,
   CorrelatedFinding,
@@ -699,6 +700,7 @@ export function buildCycloneDxSbomVexPayload(
     const purl = makePurl(p.ecosystem, p.name, p.version);
     const aiRole = agenticRoleOf(p.ecosystem, p.name);
     const isAi = Boolean(aiRole) || detectedAiSet.has(`${p.ecosystem}:${p.name.trim().toLowerCase()}`);
+    const pqc = detectPqcPackage(p);
     return {
       type: p.ecosystem === 'Docker' ? 'container' : 'library',
       'bom-ref': purl,
@@ -713,6 +715,13 @@ export function buildCycloneDxSbomVexPayload(
           ? [
               { name: 'vulnlens:aiComponent', value: 'true' },
               ...(aiRole ? [{ name: 'vulnlens:aiRole', value: aiRole }] : []),
+            ]
+          : []),
+        ...(pqc
+          ? [
+              { name: 'vulnlens:pqcTier', value: pqc.tier },
+              { name: 'vulnlens:pqcCutoffDate', value: pqc.cutoffDate },
+              { name: 'vulnlens:pqcReplacement', value: pqc.recommendedReplacement },
             ]
           : []),
       ],

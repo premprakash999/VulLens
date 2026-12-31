@@ -69,6 +69,7 @@ const POLICY_TOGGLES: ReadonlyArray<{
     | 'blockOnSlaOverdue'
     | 'blockOnUnpinnedActions'
     | 'blockOnEolBaseImages'
+    | 'blockOnImmediatePqcCrypto'
     | 'ignoreDevDependencies'
     | 'respectValidWaivers';
   readonly label: string;
@@ -77,6 +78,7 @@ const POLICY_TOGGLES: ReadonlyArray<{
   { key: 'blockOnSlaOverdue', label: 'Block SLA overdue' },
   { key: 'blockOnUnpinnedActions', label: 'Block unpinned GHA' },
   { key: 'blockOnEolBaseImages', label: 'Block EOL base images' },
+  { key: 'blockOnImmediatePqcCrypto', label: 'Block deprecated crypto (NSA/CISA)' },
   { key: 'ignoreDevDependencies', label: 'Ignore dev deps' },
   { key: 'respectValidWaivers', label: 'Respect valid waivers' },
 ];
@@ -341,7 +343,7 @@ export function PersonaInsightsPanel({
                   <label key={t.key} className="inline-flex items-center gap-1.5 cursor-pointer select-none">
                     <input
                       type="checkbox"
-                      checked={policyConfig[t.key]}
+                      checked={Boolean(policyConfig[t.key])}
                       onChange={(e) => updateField(t.key, e.target.checked)}
                       className="rounded border-border"
                     />
