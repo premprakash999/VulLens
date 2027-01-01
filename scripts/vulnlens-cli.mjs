@@ -225,6 +225,7 @@ const OUTPUT_FORMATTERS = Object.freeze({
                 newCount: baselineDelta.newFindings.length,
                 baselinedCount: baselineDelta.baselinedFindings.length,
                 resolvedCount: baselineDelta.resolvedFingerprints.length,
+                newFindingIds: baselineDelta.newFindings.map((f) => f.id),
               },
             }
           : {}),
@@ -247,8 +248,8 @@ const OUTPUT_FORMATTERS = Object.freeze({
       withTests: argv.includes('--with-tests'),
     });
   },
-  md: ({ result, findings, docCount, pkgCount, agenticProfile, baselineDelta }) =>
-    renderSummary(result, findings, docCount, pkgCount, agenticProfile, baselineDelta),
+  md: ({ result, gateFindings, docCount, pkgCount, agenticProfile, baselineDelta }) =>
+    renderSummary(result, gateFindings, docCount, pkgCount, agenticProfile, baselineDelta),
 });
 
 async function main() {
@@ -323,21 +324,26 @@ async function main() {
     );
   }
 
-  // Merge repo-checked-in VEX waivers (.vulnlens-vex.json) + explicit --triage notes
+  // Repo-checked-in VEX waivers (.vulnlens-vex.json) are applied only when named with --vex. Loading
+  // them automatically would let a pull request waive its own new findings by adding the file.
   let vexNotes = {};
   const explicitVex = opt('--vex');
-  const autoVexPath = path.join(ROOT, '.vulnlens-vex.json');
-  const vexPathToLoad = explicitVex
-    ? path.resolve(CWD, explicitVex)
-    : fs.existsSync(autoVexPath)
-    ? autoVexPath
-    : '';
-  if (vexPathToLoad) {
-    vexNotes = parseVexDocumentToTriageNotes(fs.readFileSync(vexPathToLoad, 'utf8'), findings);
+  if (explicitVex) {
+    vexNotes = parseVexDocumentToTriageNotes(fs.readFileSync(path.resolve(CWD, explicitVex), 'utf8'), findings);
+    const waivers = Object.values(vexNotes).filter(
+      (n) => n.status === 'FALSE_POSITIVE' || n.status === 'MITIGATED' || n.status === 'ACCEPTED_RISK'
+    ).length;
+    console.error(
+      `[VulnLens] Applied ${Object.keys(vexNotes).length} VEX statement(s) from ${explicitVex} (${waivers} waiver(s)).`
+    );
+  } else if (fs.existsSync(path.join(ROOT, '.vulnlens-vex.json'))) {
+    console.error('[VulnLens] Found .vulnlens-vex.json but did not apply it. Pass --vex .vulnlens-vex.json to use its waivers.');
   }
   const triageNotes = { ...vexNotes, ...loadTriageNotes(opt('--triage')) };
 
-  // Optional PR Delta Baseline: evaluatePolicy gates only net-new findings
+  // Optional PR Delta Baseline: the policy gate (and the Markdown summary) sees only net-new findings.
+  // Every other report keeps all findings, so a SARIF upload does not close existing alerts and the
+  // SBOM/VEX output still lists known vulnerabilities.
   const writeBaselinePath = opt('--write-baseline');
   if (writeBaselinePath) {
     fs.writeFileSync(
@@ -347,14 +353,14 @@ async function main() {
   }
   const baselinePath = opt('--baseline');
   let baselineDelta = null;
-  let evaluatedFindings = findings;
+  let gateFindings = findings;
   if (baselinePath) {
     const baselineDoc = parseBaselineDocument(fs.readFileSync(path.resolve(CWD, baselinePath), 'utf8'));
     baselineDelta = partitionFindingsByBaseline(findings, baselineDoc);
-    evaluatedFindings = baselineDelta.newFindings;
+    gateFindings = baselineDelta.newFindings;
   }
 
-  const result = evaluatePolicy(evaluatedFindings, triageNotes, policy, undefined, agenticProfile);
+  const result = evaluatePolicy(gateFindings, triageNotes, policy, undefined, agenticProfile);
 
   const format = opt('--format', 'md');
   const formatter = OUTPUT_FORMATTERS[format];
@@ -363,7 +369,8 @@ async function main() {
   }
   const output = formatter({
     result,
-    findings: evaluatedFindings,
+    findings,
+    gateFindings,
     packages,
     triageNotes,
     agenticProfile,
@@ -380,7 +387,7 @@ async function main() {
   if (outSummary) {
     fs.writeFileSync(
       safeOutputPath(outSummary),
-      renderSummary(result, evaluatedFindings, documents.length, packages.length, agenticProfile, baselineDelta) + '\n'
+      renderSummary(result, gateFindings, documents.length, packages.length, agenticProfile, baselineDelta) + '\n'
     );
   }
 
@@ -388,7 +395,7 @@ async function main() {
   if (outSarif) {
     fs.writeFileSync(
       safeOutputPath(outSarif),
-      JSON.stringify(buildSarifReportPayload(evaluatedFindings, triageNotes, agenticProfile), null, 2) + '\n'
+      JSON.stringify(buildSarifReportPayload(findings, triageNotes, agenticProfile), null, 2) + '\n'
     );
   }
 

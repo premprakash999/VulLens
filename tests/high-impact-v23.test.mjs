@@ -191,7 +191,7 @@ test('2026 AI artifact auditing: detects hidden Unicode, prompt override, and un
   assert.equal(deriveAsiCategory({ cveId: 'AI-UNSAFE-PICKLE' }), 'ASI04');
 });
 
-test('CLI integration: --write-baseline / --baseline delta and auto-loaded .vulnlens-vex.json', (t) => {
+test('CLI integration: --write-baseline / --baseline delta and opt-in --vex waivers', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vulnlens-v23-cli-'));
   t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
 
@@ -223,8 +223,19 @@ test('CLI integration: --write-baseline / --baseline delta and auto-loaded .vuln
   const parsed = JSON.parse(withBaseline.stdout);
   assert.equal(parsed.baseline.newCount, 0);
   assert.equal(parsed.baseline.baselinedCount, 1);
+  assert.deepEqual(parsed.baseline.newFindingIds, []);
+  // The baseline only narrows the gate: reports still list the known finding.
+  assert.equal(parsed.findings.length, 1);
+  assert.equal(
+    runCli('--baseline', '.vulnlens-baseline.json', '--format', 'json', '--out-sarif', 'out.sarif').status,
+    0
+  );
+  const sarif = JSON.parse(fs.readFileSync(path.join(dir, 'out.sarif'), 'utf8'));
+  assert.ok(sarif.runs[0].results.some((r) => JSON.stringify(r).includes('CVE-2021-23337')));
+  const md = runCli('--baseline', '.vulnlens-baseline.json');
+  assert.match(md.stdout, /\*\*Findings:\*\* 0 new \(1 baselined/);
 
-  // 3. Auto-loaded .vulnlens-vex.json waives lodash -> PASS (exit 0) without --baseline
+  // 3. A checked-in .vulnlens-vex.json is not applied unless named with --vex
   fs.writeFileSync(
     path.join(dir, '.vulnlens-vex.json'),
     JSON.stringify({
@@ -239,7 +250,12 @@ test('CLI integration: --write-baseline / --baseline delta and auto-loaded .vuln
       ],
     })
   );
-  assert.equal(runCli('--format', 'json').status, 0);
+  const notApplied = runCli('--format', 'json');
+  assert.equal(notApplied.status, 1);
+  assert.match(notApplied.stderr, /Found \.vulnlens-vex\.json but did not apply it/);
+  const applied = runCli('--format', 'json', '--vex', '.vulnlens-vex.json');
+  assert.equal(applied.status, 0);
+  assert.match(applied.stderr, /Applied 1 VEX statement\(s\) from \.vulnlens-vex\.json \(1 waiver\(s\)\)/);
 
   // 4. action.yml exposes baseline and vex safely via env vars
   const actionRaw = fs.readFileSync(path.join(REPO_ROOT, 'action.yml'), 'utf8');
