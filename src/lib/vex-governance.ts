@@ -69,21 +69,92 @@ const OPENVEX_TO_JUSTIFICATION: Readonly<Record<string, VexJustification>> = Obj
   inline_mitigations_already_exist: 'protected_by_mitigating_control',
 });
 
+const PURL_TYPE_BY_ECOSYSTEM: Readonly<Record<string, string>> = Object.freeze({
+  npm: 'npm',
+  PyPI: 'pypi',
+  Maven: 'maven',
+  Go: 'golang',
+  'crates.io': 'cargo',
+  NuGet: 'nuget',
+  Packagist: 'composer',
+  RubyGems: 'gem',
+  Docker: 'docker',
+});
+
 function purlForFinding(f: Pick<CorrelatedFinding, 'ecosystem' | 'packageName' | 'manifestVersion'>): string {
-  const ecoMap: Record<string, string> = {
-    npm: 'npm',
-    PyPI: 'pypi',
-    Maven: 'maven',
-    Go: 'golang',
-    'crates.io': 'cargo',
-    NuGet: 'nuget',
-    Packagist: 'composer',
-    RubyGems: 'gem',
-    Docker: 'docker',
-  };
-  const type = ecoMap[f.ecosystem] || 'generic';
+  const type = PURL_TYPE_BY_ECOSYSTEM[f.ecosystem] || 'generic';
   const name = f.ecosystem === 'Maven' ? f.packageName.replace(/:/g, '/') : f.packageName;
-  return `pkg:${type}/${name}${f.manifestVersion ? `@${f.manifestVersion}` : ''}`;
+  // purl spec: the npm scope's leading "@" is percent-encoded so it is not read as the version separator.
+  const encodedName = name.startsWith('@') ? `%40${name.slice(1)}` : name;
+  return `pkg:${type}/${encodedName}${f.manifestVersion ? `@${encodeURIComponent(f.manifestVersion)}` : ''}`;
+}
+
+interface PurlRef {
+  readonly type: string;
+  readonly name: string;
+  readonly version?: string;
+}
+
+/** Placeholder versions VulnLens writes when a package version is unknown. */
+const UNKNOWN_VERSION_TOKENS = new Set(['', 'unknown', 'detected']);
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * Parses a package URL into type, normalized name and optional version. Accepts both the encoded
+ * (`pkg:npm/%40scope/lib@1.0.0`) and the unencoded (`pkg:npm/@scope/lib@1.0.0`) scoped form.
+ */
+function parsePurl(purl: string): PurlRef | null {
+  const clean = purl.trim().split('?')[0].split('#')[0];
+  const m = /^pkg:([^/]+)\/(.+)$/i.exec(clean);
+  if (!m) return null;
+  const type = m[1].toLowerCase();
+  let rest = m[2];
+  let version: string | undefined;
+  // The version separator is the last "@" that is not the first character (an npm scope).
+  const at = rest.lastIndexOf('@');
+  if (at > 0) {
+    version = safeDecode(rest.slice(at + 1));
+    rest = rest.slice(0, at);
+  }
+  let name = safeDecode(rest).toLowerCase();
+  if (type === 'maven') name = name.replace(/\//g, ':');
+  if (!name) return null;
+  return { type, name, ...(version && !UNKNOWN_VERSION_TOKENS.has(version.toLowerCase()) ? { version } : {}) };
+}
+
+/**
+ * True when a VEX product reference names this finding's package: same purl type (unless the
+ * finding's ecosystem has no purl type), same name, and, when the reference pins a version, the same
+ * version. An unversioned reference applies to every version of the package, as in OpenVEX.
+ */
+function purlMatchesFinding(
+  ref: PurlRef,
+  f: Pick<CorrelatedFinding, 'ecosystem' | 'packageName' | 'manifestVersion' | 'artifactVersion'>
+): boolean {
+  const expectedType = PURL_TYPE_BY_ECOSYSTEM[f.ecosystem];
+  if (expectedType && ref.type !== expectedType) return false;
+  if (ref.name !== f.packageName.trim().toLowerCase()) return false;
+  if (!ref.version) return true;
+  const findingVersion = (f.manifestVersion || f.artifactVersion || '').trim();
+  return findingVersion !== '' && findingVersion.toLowerCase() === ref.version.trim().toLowerCase();
+}
+
+function findingMatchesId(f: Pick<CorrelatedFinding, 'cveId' | 'aliases'>, id: string): boolean {
+  return f.cveId.toUpperCase() === id || (f.aliases ?? []).some((a) => a.toUpperCase() === id);
+}
+
+function collectIds(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((p) => (p && typeof p === 'object' ? (p as Record<string, unknown>)['@id'] : ''))
+    .filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
 }
 
 /**
@@ -132,11 +203,56 @@ export function buildOpenVexDocument(
   };
 }
 
-function extractPkgNameFromPurl(purl: string): string {
-  const clean = purl.split('?')[0].split('#')[0];
-  const withoutScheme = clean.replace(/^pkg:[^/]+\//i, '');
-  const withoutVer = withoutScheme.split('@')[0] || withoutScheme;
-  return withoutVer.toLowerCase();
+const TRIAGE_STATUSES: ReadonlySet<string> = new Set(Object.keys(TRIAGE_TO_OPENVEX));
+
+/**
+ * Maps an OpenVEX status to a triage status. Only `not_affected` and `fixed` become waivers.
+ * `affected` means the product is vulnerable, so it stays OPEN unless the statement carries
+ * VulnLens metadata recording an explicit risk acceptance (which VulnLens exports as `affected`).
+ * That metadata is honoured only when it agrees with the OpenVEX status, so it cannot turn an
+ * `affected` statement into a false positive.
+ */
+function triageStatusFromOpenVex(status: unknown, metaStatus: unknown): TriageStatus | null {
+  if (
+    typeof metaStatus === 'string' &&
+    TRIAGE_STATUSES.has(metaStatus) &&
+    TRIAGE_TO_OPENVEX[metaStatus as TriageStatus] === status
+  ) {
+    return metaStatus as TriageStatus;
+  }
+  switch (status) {
+    case 'not_affected':
+      return 'FALSE_POSITIVE';
+    case 'fixed':
+      return 'MITIGATED';
+    case 'under_investigation':
+      return 'IN_PROGRESS';
+    case 'affected':
+      return 'OPEN';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Maps a CycloneDX analysis state to a triage status. `exploitable` stays OPEN unless the response
+ * records a deliberate decision not to fix (VulnLens exports risk acceptance that way).
+ */
+function triageStatusFromCycloneDx(state: unknown, response: unknown): TriageStatus | null {
+  switch (state) {
+    case 'false_positive':
+    case 'not_affected':
+      return 'FALSE_POSITIVE';
+    case 'resolved':
+    case 'resolved_with_pedigree':
+      return 'MITIGATED';
+    case 'in_triage':
+      return 'IN_PROGRESS';
+    case 'exploitable':
+      return Array.isArray(response) && response.includes('will_not_fix') ? 'ACCEPTED_RISK' : 'OPEN';
+    default:
+      return null;
+  }
 }
 
 /**
@@ -164,27 +280,23 @@ export function parseVexDocumentToTriageNotes(
       const cveId = typeof vuln?.name === 'string' ? vuln.name.trim().toUpperCase() : '';
       if (!cveId) continue;
 
+      // A statement must name the packages it covers: the product itself or its subcomponents.
+      // Without a usable package reference it is skipped rather than applied to every package.
       const products = Array.isArray(s.products) ? s.products : [];
-      const pkgNames = new Set(
-        products
-          .map((p) => (p && typeof p === 'object' ? (p as Record<string, unknown>)['@id'] : ''))
-          .filter((id): id is string => typeof id === 'string' && id.length > 0)
-          .map(extractPkgNameFromPurl)
-      );
+      const refs = [
+        ...collectIds(products),
+        ...products.flatMap((p) =>
+          p && typeof p === 'object' ? collectIds((p as Record<string, unknown>).subcomponents) : []
+        ),
+      ]
+        .map(parsePurl)
+        .filter((r): r is PurlRef => r !== null);
+      if (refs.length === 0) continue;
 
       const meta = s.vulnlens && typeof s.vulnlens === 'object' ? (s.vulnlens as Record<string, unknown>) : null;
-      let triageStatus: TriageStatus = 'OPEN';
-      if (typeof meta?.triageStatus === 'string') {
-        triageStatus = meta.triageStatus as TriageStatus;
-      } else if (s.status === 'not_affected') {
-        triageStatus = 'FALSE_POSITIVE';
-      } else if (s.status === 'fixed') {
-        triageStatus = 'MITIGATED';
-      } else if (s.status === 'under_investigation') {
-        triageStatus = 'IN_PROGRESS';
-      } else if (s.status === 'affected') {
-        triageStatus = 'ACCEPTED_RISK';
-      }
+      const triageStatus = triageStatusFromOpenVex(s.status, meta?.triageStatus);
+      // `affected` (OPEN) records no decision, so it must not overwrite an existing note.
+      if (!triageStatus || triageStatus === 'OPEN') continue;
 
       const vexJust =
         typeof s.justification === 'string' ? OPENVEX_TO_JUSTIFICATION[s.justification] : undefined;
@@ -196,11 +308,8 @@ export function parseVexDocumentToTriageNotes(
           : '';
 
       for (const f of findings) {
-        const matchesCve =
-          f.cveId.toUpperCase() === cveId || f.aliases.some((a) => a.toUpperCase() === cveId);
-        const matchesPkg =
-          pkgNames.size === 0 || pkgNames.has(f.packageName.toLowerCase());
-        if (!matchesCve || !matchesPkg) continue;
+        if (!findingMatchesId(f, cveId)) continue;
+        if (!refs.some((r) => purlMatchesFinding(r, f))) continue;
 
         rawNotes[f.id] = {
           findingId: f.id,
@@ -225,24 +334,31 @@ export function parseVexDocumentToTriageNotes(
       const analysis = rec.analysis && typeof rec.analysis === 'object' ? (rec.analysis as Record<string, unknown>) : null;
       if (!cveId || !analysis) continue;
 
-      const state = typeof analysis.state === 'string' ? analysis.state : '';
-      const triageStatus: TriageStatus =
-        state === 'false_positive' || state === 'not_affected'
-          ? 'FALSE_POSITIVE'
-          : state === 'resolved' || state === 'resolved_with_pedigree'
-          ? 'MITIGATED'
-          : state === 'in_triage'
-          ? 'IN_PROGRESS'
-          : 'ACCEPTED_RISK';
+      // `affects[].ref` names the affected components (VulnLens writes purls there). Entries
+      // without a purl reference are skipped rather than applied to every package with the CVE.
+      const refs = (Array.isArray(rec.affects) ? rec.affects : [])
+        .map((a) => (a && typeof a === 'object' ? (a as Record<string, unknown>).ref : ''))
+        .filter((r): r is string => typeof r === 'string')
+        .map(parsePurl)
+        .filter((r): r is PurlRef => r !== null);
+      if (refs.length === 0) continue;
+
+      const triageStatus = triageStatusFromCycloneDx(analysis.state, analysis.response);
+      if (!triageStatus || triageStatus === 'OPEN') continue;
+
+      const detail = typeof analysis.detail === 'string' ? analysis.detail : '';
+      const expiry = /Waiver expires: (\d{4}-\d{2}-\d{2})/.exec(detail)?.[1];
 
       for (const f of findings) {
-        if (f.cveId.toUpperCase() !== cveId) continue;
+        if (!findingMatchesId(f, cveId)) continue;
+        if (!refs.some((r) => purlMatchesFinding(r, f))) continue;
         rawNotes[f.id] = {
           findingId: f.id,
           status: triageStatus,
-          note: typeof analysis.detail === 'string' ? analysis.detail : '',
+          note: detail,
           vexJustification:
             typeof analysis.justification === 'string' ? (analysis.justification as VexJustification) : undefined,
+          ...(expiry ? { waiverExpiresAt: expiry } : {}),
           updatedAt: now,
         };
       }

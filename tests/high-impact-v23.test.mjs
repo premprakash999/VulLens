@@ -156,7 +156,11 @@ test('OpenVEX governance: round-trip OpenVEX v0.2.0 and CycloneDX VEX import', (
   const cdx = JSON.stringify({
     bomFormat: 'CycloneDX',
     vulnerabilities: [
-      { id: 'CVE-2021-23337', analysis: { state: 'false_positive', detail: 'Unused path' } },
+      {
+        id: 'CVE-2021-23337',
+        analysis: { state: 'false_positive', detail: 'Unused path' },
+        affects: [{ ref: 'pkg:npm/lodash@4.17.20' }],
+      },
     ],
   });
   const fromCdx = parseVexDocumentToTriageNotes(cdx, [finding]);
