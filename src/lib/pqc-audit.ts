@@ -62,11 +62,12 @@ const IMMEDIATE_SPECS: readonly PqcRuleSpec[] = [
     algorithmFamily: 'Legacy DSA / Deprecated Finite-Field Diffie-Hellman',
     recommendedReplacement: 'ML-DSA (FIPS 204) / SLH-DSA (FIPS 205) for signing; ML-KEM (FIPS 203) for key exchange',
     ecosystems: new Set<Ecosystem>(['npm', 'PyPI', 'crates.io']),
+    // `diffie-hellman` and `create-ecdh` are left out on purpose: they are the Browserify shims for
+    // Node's crypto API, pulled in transitively by most bundler stacks, and neither is specific to the
+    // deprecated groups (`create-ecdh` is elliptic-curve DH, not finite-field DH).
     exactNames: new Set([
       'dsa.js',
       'dsa',
-      'diffie-hellman',
-      'create-ecdh',
       'pydh',
     ]),
   },
@@ -78,16 +79,16 @@ const CURVE_2027_SPECS: readonly PqcRuleSpec[] = [
     algorithmFamily: 'Elliptic Curves Under 384 Bits (P-256 / Ed25519 / secp256k1)',
     recommendedReplacement: 'ML-KEM (FIPS 203) for new key establishment; ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) for new signatures (keep legacy verification separate)',
     ecosystems: new Set<Ecosystem>(['npm', 'PyPI', 'crates.io', 'Go']),
+    // Only libraries limited to sub-384-bit curves. General-purpose EC libraries that also offer
+    // P-384/P-521 (`elliptic`, PyPI `ecdsa`) cannot be classified from the package name alone.
     exactNames: new Set([
       '@noble/ed25519',
       '@noble/secp256k1',
       'tweetnacl',
       'ed25519',
-      'elliptic',
       'secp256k1',
       'supercop.js',
       'pynacl',
-      'ecdsa',
       'starkbank-ecdsa',
       'ed25519-dalek',
       'x25519-dalek',
@@ -96,6 +97,16 @@ const CURVE_2027_SPECS: readonly PqcRuleSpec[] = [
     ]),
   },
 ];
+
+/**
+ * True for the PQC-readiness advisories. These are migration notices, not vulnerabilities: their
+ * CVSS score is an estimate, so they are kept out of the CVSS / AIVSS gates and AIVSS scoring, and
+ * block a release only through the opt-in `blockOnImmediatePqcCrypto` policy rule.
+ */
+export function isPqcAdvisoryId(id: string | undefined): boolean {
+  const upper = (id || '').toUpperCase();
+  return upper === 'PQC-IMMEDIATE-MITIGATION' || upper === 'PQC-CURVE-2027';
+}
 
 function normalizePackageName(ecosystem: Ecosystem, name: string): string {
   const lower = name.trim().toLowerCase();

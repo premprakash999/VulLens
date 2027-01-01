@@ -3,8 +3,9 @@ import test from 'node:test';
 
 import { correlateWorkspaceFindings } from '@/src/lib/correlation-engine';
 import { buildCycloneDxSbomVexPayload } from '@/src/lib/exporters';
+import { assessRepoFinding, resolveAgenticProfile } from '@/src/lib/aivss';
 import { DEFAULT_POLICY, evaluatePolicy, parsePolicyConfig } from '@/src/lib/policy-engine';
-import { detectPqcPackage } from '@/src/lib/pqc-audit';
+import { detectPqcPackage, isPqcAdvisoryId } from '@/src/lib/pqc-audit';
 import { SECURE_CODING_RULES } from '@/src/rules';
 
 test('detectPqcPackage classifies Tier 1 IMMEDIATE, Tier 2 CURVE_2027, PyPI normalization, and dev-only skip', () => {
@@ -35,7 +36,7 @@ test('detectPqcPackage classifies Tier 1 IMMEDIATE, Tier 2 CURVE_2027, PyPI norm
 
   // Dev-only dependencies are skipped to avoid noise
   assert.equal(
-    detectPqcPackage({ ecosystem: 'npm', name: 'diffie-hellman', scope: 'dev' }),
+    detectPqcPackage({ ecosystem: 'npm', name: 'dsa.js', scope: 'dev' }),
     null
   );
 
@@ -47,8 +48,8 @@ test('correlateWorkspaceFindings emits PQC findings linked to OWASP A04:2025 and
   const packages = [
     {
       ecosystem: 'npm',
-      name: 'diffie-hellman',
-      version: '5.0.3',
+      name: 'dsa.js',
+      version: '1.0.0',
       sourceFile: 'package.json',
       scope: 'runtime',
     },
@@ -61,8 +62,8 @@ test('correlateWorkspaceFindings emits PQC findings linked to OWASP A04:2025 and
     },
     {
       ecosystem: 'npm',
-      name: 'elliptic',
-      version: '6.6.0',
+      name: '@noble/secp256k1',
+      version: '2.1.0',
       sourceFile: 'package.json',
       scope: 'dev',
     },
@@ -76,14 +77,14 @@ test('correlateWorkspaceFindings emits PQC findings linked to OWASP A04:2025 and
   });
 
   const immediate = findings.find(
-    (f) => f.cveId === 'PQC-IMMEDIATE-MITIGATION' && f.packageName === 'diffie-hellman'
+    (f) => f.cveId === 'PQC-IMMEDIATE-MITIGATION' && f.packageName === 'dsa.js'
   );
   const curve2027 = findings.find(
     (f) => f.cveId === 'PQC-CURVE-2027' && f.packageName === 'ed25519-dalek'
   );
-  const devSkipped = findings.find((f) => f.packageName === 'elliptic');
+  const devSkipped = findings.find((f) => f.packageName === '@noble/secp256k1');
 
-  assert.ok(immediate, 'expected Tier 1 PQC finding for diffie-hellman');
+  assert.ok(immediate, 'expected Tier 1 PQC finding for dsa.js');
   assert.equal(immediate.severity, 'HIGH');
   assert.equal(immediate.owaspCategory, 'A04:2025');
   assert.deepEqual(immediate.cweIds, ['CWE-327']);
@@ -95,7 +96,7 @@ test('correlateWorkspaceFindings emits PQC findings linked to OWASP A04:2025 and
   assert.deepEqual(curve2027.cweIds, ['CWE-327']);
   assert.equal(curve2027.matchedRuleId, 'pqc-curve-2027-migration');
 
-  assert.equal(devSkipped, undefined, 'dev-only elliptic dependency should not emit PQC finding');
+  assert.equal(devSkipped, undefined, 'dev-only @noble/secp256k1 dependency should not emit PQC finding');
 
   // Verify both matchedRuleIds exist in SECURE_CODING_RULES so View Fix comparator works
   const ruleIds = new Set(SECURE_CODING_RULES.map((r) => r.id));
@@ -198,4 +199,58 @@ test('buildCycloneDxSbomVexPayload annotates PQC components with CBOM properties
 
   const reactProps = new Map((reactComp.properties || []).map((p) => [p.name, p.value]));
   assert.equal(reactProps.has('vulnlens:pqcTier'), false);
+});
+
+test('PQC advisories never trip the CVSS, AIVSS or SLA gates while blockOnImmediatePqcCrypto is off', () => {
+  const findings = correlateWorkspaceFindings({
+    packages: [
+      { ecosystem: 'npm', name: '@noble/bls12-381', version: '3.1.0', sourceFile: 'package.json', scope: 'runtime' },
+      { ecosystem: 'npm', name: '@noble/ed25519', version: '2.2.3', sourceFile: 'package.json', scope: 'runtime' },
+    ],
+    advisoriesByPackageKey: new Map(),
+    vitRecords: [],
+    artifactRecords: [],
+  }).map((f) => ({ ...f, slaDaysRemaining: -30 }));
+  assert.equal(findings.filter((f) => isPqcAdvisoryId(f.cveId)).length, 2);
+
+  const profile = { vector: 'AIVSS:1.0/LC:D/CP:C/AP:L/RH:D/ES:W' };
+  const loose = evaluatePolicy(
+    findings,
+    {},
+    { ...DEFAULT_POLICY, maxCvssThreshold: 0.1, maxAivssThreshold: 0.1 },
+    undefined,
+    profile
+  );
+  assert.equal(loose.status, 'PASS');
+  assert.deepEqual(loose.violations, []);
+
+  // AIVSS does not score migration notices, so they are not ranked above real vulnerabilities.
+  for (const f of findings) {
+    assert.equal(assessRepoFinding(f, resolveAgenticProfile(profile)), null);
+  }
+
+  // The opt-in rule still blocks the immediate tier only.
+  const strict = evaluatePolicy(findings, {}, { ...DEFAULT_POLICY, blockOnImmediatePqcCrypto: true });
+  assert.equal(strict.status, 'FAIL');
+  assert.deepEqual(
+    strict.violations.map((v) => `${v.rule} ${v.packageName}`),
+    ['PQC_CRYPTO @noble/bls12-381']
+  );
+});
+
+test('PQC detection skips Browserify crypto shims and general-purpose EC libraries', () => {
+  for (const [ecosystem, name] of [
+    ['npm', 'diffie-hellman'],
+    ['npm', 'create-ecdh'],
+    ['npm', 'elliptic'],
+    ['PyPI', 'ecdsa'],
+  ]) {
+    assert.equal(detectPqcPackage({ ecosystem, name, scope: 'runtime' }), null, `${ecosystem}:${name}`);
+  }
+  const ruleIds = new Set(
+    SECURE_CODING_RULES.filter((r) => r.id.startsWith('pqc-')).flatMap((r) => r.relatedPackages ?? [])
+  );
+  for (const name of ['diffie-hellman', 'create-ecdh', 'elliptic', 'ecdsa']) {
+    assert.equal(ruleIds.has(name), false, `${name} should not be linked to a PQC fix card`);
+  }
 });

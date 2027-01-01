@@ -21,6 +21,7 @@
  */
 
 import { calculateCvssBaseScore } from '@/src/lib/cvss';
+import { isPqcAdvisoryId } from '@/src/lib/pqc-audit';
 import type { CorrelatedFinding } from '@/src/types/vulnlens';
 
 export const AIVSS_VERSION = '1.0';
@@ -533,13 +534,15 @@ export function formatAivssScore(
 /**
  * The AIVSS assessment VulnLens shows for a repo finding. Null when no profile is set, or when the
  * finding is in a dev-only dependency: dev dependencies do not ship with the agent, so the repo's
- * agentic profile does not apply to them.
+ * agentic profile does not apply to them. Also null for PQC-readiness advisories, which are
+ * migration notices with an estimated CVSS score, not vulnerabilities AIVSS can amplify.
  */
 export function assessRepoFinding(
   f: ScorableFinding & { readonly scope?: 'runtime' | 'dev' },
   profile: AgenticProfile | null
 ): AivssAssessment | null {
   if (!profile || f.scope === 'dev') return null;
+  if (isPqcAdvisoryId(f.cveId) || isPqcAdvisoryId(f.advisoryId)) return null;
   return assessFinding(f, profile);
 }
 

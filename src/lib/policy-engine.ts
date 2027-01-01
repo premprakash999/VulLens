@@ -1,4 +1,5 @@
 import { assessRepoFinding, formatAivssScore, gatingAivssScore, resolveAgenticProfile } from '@/src/lib/aivss';
+import { isPqcAdvisoryId } from '@/src/lib/pqc-audit';
 import type {
   AgenticProfileSetting,
   CorrelatedFinding,
@@ -110,6 +111,19 @@ export function evaluatePolicy(
     const add = (rule: PolicyViolation['rule'], reason: string) =>
       violations.push({ rule, findingId: f.id, cveId: f.cveId, packageName: f.packageName, reason });
 
+    // PQC-readiness advisories carry an estimated CVSS score and no SLA of their own, so they block
+    // a release only through the opt-in PQC rule, never through the CVSS / AIVSS / SLA gates.
+    const upperId = (f.cveId || f.advisoryId || '').toUpperCase();
+    if (isPqcAdvisoryId(upperId)) {
+      if (policy.blockOnImmediatePqcCrypto && upperId === 'PQC-IMMEDIATE-MITIGATION') {
+        add(
+          'PQC_CRYPTO',
+          `Deprecated cryptography requiring immediate mitigation per NSA/CISA Dec 2026 (${f.packageName})`
+        );
+      }
+      continue;
+    }
+
     if (policy.failOnCisaKev && f.kevEntry) add('CISA_KEV', 'Listed in CISA Known Exploited Vulnerabilities');
     if (
       f.cvssScore >= policy.maxCvssThreshold &&
@@ -146,7 +160,6 @@ export function evaluatePolicy(
     if (policy.blockOnEolBaseImages && f.ecosystem === 'Docker' && f.baseImageDetail?.eolDate) {
       add('EOL_BASE_IMAGE', `Base image ${f.baseImageDetail.currentTag} is end-of-life`);
     }
-    const upperId = (f.cveId || f.advisoryId || '').toUpperCase();
     if (policy.blockOnMcpSecrets && upperId === 'MCP-HARDCODED-SECRET') {
       add('MCP_SECURITY', `Hardcoded secret detected in MCP configuration (${f.packageName})`);
     }
@@ -155,12 +168,6 @@ export function evaluatePolicy(
     }
     if (policy.blockOnInsecureMcpTransport && upperId === 'MCP-INSECURE-TRANSPORT') {
       add('MCP_SECURITY', `Plaintext HTTP transport configured for remote MCP server (${f.packageName})`);
-    }
-    if (policy.blockOnImmediatePqcCrypto && upperId === 'PQC-IMMEDIATE-MITIGATION') {
-      add(
-        'PQC_CRYPTO',
-        `Deprecated cryptography requiring immediate mitigation per NSA/CISA Dec 2026 (${f.packageName})`
-      );
     }
   }
 
